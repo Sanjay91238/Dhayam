@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Dhayam.App/Dhayam.App.csproj"><Deploy /></Project>
+  <Project Path="src/Dhayam.Core/Dhayam.Core.csproj" />
+  <Project Path="tests/Dhayam.Core.Tests/Dhayam.Core.Tests.csproj" />
+</Solution>
