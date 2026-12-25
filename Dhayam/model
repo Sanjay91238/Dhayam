@@ -1,0 +1,2478 @@
+=====================================================================
+ DHAYAM (தாயம்) - ALL CHANGES, STEPS AND FULL CODE
+=====================================================================
+
+Project folder : D:\Sanjay\Dhayam-main\Dhayam-main\Dhayam-main
+                 (the folder that holds .gitignore and the Dhayam folder)
+                 Note: this folder is now packed in
+                 D:\Sanjay\Dhayam-main\Dhayam-main\Dhayam-main.rar
+                 Extract it back to the same place before using PART 4.
+
+This file has 5 parts:
+  PART 1 - What was done (summary)
+  PART 2 - List of changed and new files
+  PART 3 - What changed in each file
+  PART 4 - Steps: build, run, test, put on GitHub
+  PART 5 - Full code of every changed and new file
+  PART 6 - Full code of the other project files (not changed)
+
+
+=====================================================================
+ PART 1 - WHAT WAS DONE
+=====================================================================
+
+Request 1: "Develop the traditional Dhayam game with the best UI,
+           fit for desktop and mobile."
+  - Rebuilt the game screen (game.html) from a dice thrower into the
+    full game, following Dhayam_Rulebook (1).docx.
+  - Board drawn like the hand-drawn board: chalk lines on wood, crossed
+    safe squares, centre Home, a coloured yard for each player.
+  - Route follows the rulebook figure: start lane down from Home,
+    anticlockwise round all four arms, then 6 finishing positions on
+    the line, then the centre. Route index 0 to 67 (same as
+    Dhayam.Core MoveRules.Finish = 67).
+  - 2 players, 4 players, or 2 vs 2 teams; 4 or 6 coins each.
+  - Each seat: human or computer (computer player with a simple
+    strategy: cuts, safe squares, avoiding danger, finishing).
+  - Brass Dayakattai dice animation and the original throw sound kept.
+  - Responsive layout: phone (board on top, dice and buttons below)
+    and desktop (board left, panel right). Light and dark theme.
+  - Rules screen, sound on/off, keyboard keys, automatic save and
+    "Continue game", confetti and rankings at the end.
+
+  Rules chosen where the rulebook says "Points to confirm":
+  - One thrown value moves one coin (a value is not split).
+  - Safe squares = the crossed squares: the 4 arm ends and the
+    4 corner squares beside the centre.
+  - Landing on an opponent on a plain square cuts it back to Home,
+    and the player throws again.
+  - Reaching the centre needs the exact value.
+  - A side wins when all its coins are in the centre.
+  - Teams: once your own coins are all home, you may use your values
+    on your partner's coins that are already out.
+  - Optional rule (off by default): a side must cut an opponent
+    before its coins may enter the finishing line.
+
+Request 2: "Add online multiplayer so friends can play on different phones."
+  - New project src/Dhayam.Server: a small ASP.NET Core (.NET 8)
+    relay server with rooms (4-letter codes) over WebSockets.
+  - The phone that creates the room runs the game; the others send
+    their throws and moves to it and receive the board.
+  - Online screens in game.html: "Play online", room code, share
+    invite, seats (sit, use CPU, remove), start.
+  - Automatic reconnect. A friend who leaves or stays away for
+    25 seconds is played by the computer.
+  - The server also serves the game page, so a friend without the app
+    can join from a phone browser with the invite link.
+  - Android: added internet permission (and allowed ws:// for play
+    over your own Wi-Fi).
+
+Testing done:
+  - Computer-only games played to the end in all 6 combinations
+    (2 players / 4 players / teams, 4 and 6 coins, with and without
+    the "cut first" rule): correct winner every time.
+  - Rule checks passed: need 1 to open, safe square blocks an
+    opponent, cut sends a coin home and gives an extra throw, exact
+    throw to finish, "cut first" rule.
+  - Online: two players in two browser tabs; after 70+ actions both
+    boards were identical. Friend reload, host reload, friend leaving
+    (computer takes over) and room closing all tested.
+  - Bug found and fixed during testing: after the host reloaded, a
+    friend who was still connected showed as offline.
+  - NOT tested: real phones, a hosted internet server, and building
+    the Windows/Android app (needs .NET 10 + MAUI, not installed on
+    this PC).
+
+
+=====================================================================
+ PART 2 - CHANGED AND NEW FILES
+=====================================================================
+
+All paths are inside D:\Sanjay\Dhayam-main\Dhayam-main\Dhayam-main
+
+  CHANGED  Dhayam\src\Dhayam.App\Resources\Raw\game.html
+  CHANGED  Dhayam\src\Dhayam.App\Platforms\Android\AndroidManifest.xml
+  CHANGED  Dhayam\Dhayam.slnx
+  CHANGED  Dhayam\README.md
+  NEW      Dhayam\src\Dhayam.Server\Dhayam.Server.csproj
+  NEW      Dhayam\src\Dhayam.Server\Program.cs
+
+Not changed: Dhayam.Core, the tests, App.cs, GamePage.cs,
+MauiProgram.cs, Dhayam.App.csproj, "Dayakattai Throw.html",
+the rulebook.
+
+Do NOT upload these if they appear (build output):
+  Dhayam\src\Dhayam.Server\bin\   and   Dhayam\src\Dhayam.Server\obj\
+  (.gitignore already excludes them)
+
+
+=====================================================================
+ PART 3 - WHAT CHANGED IN EACH FILE
+=====================================================================
+
+1) game.html  (whole file replaced - the complete game in one page)
+   - Header: title, buttons for online room, rules, sound, theme, menu.
+   - Board (SVG): 15x15 cross, crossed safe squares, centre with four
+     coloured triangles (finished coins), coloured start lanes with
+     arrows, finishing dots, player yards with names.
+   - Panel: player cards with progress, turn line, 3D dice, message,
+     value chips, Throw button.
+   - Screens: Setup, How to play, Winner, Play online, Online room.
+   - Script sections:
+       board geometry  - route R[0..67], safe squares, rotation per seat
+       state           - players, coins, turn, values, phase
+       rules           - target() and legal(): legal moves
+       drawing         - buildBoard(), buildCoins(), layout(), render()
+       turn flow       - drive(), throwDice(), doMove(), endTurn(),
+                         gameOver()
+       computer player - bestMove() with threat() scoring
+       input           - tap coins / landing rings, value chips, keys
+       sound           - throw recording + small synthesized sounds
+       save            - localStorage save and restore
+       online play     - connect(), lobby, host/guest messages,
+                         applyState() animation on friends' phones
+   - DEFAULT_SERVER = '' near the online section: put your hosted
+     server address there so the app connects without typing it.
+
+2) AndroidManifest.xml
+   - Added <uses-permission android:name="android.permission.INTERNET" />
+   - Added android:usesCleartextTraffic="true" (needed for ws:// on
+     your own Wi-Fi; a hosted server should use https / wss).
+
+3) Dhayam.slnx
+   - Added the line:
+     <Project Path="src/Dhayam.Server/Dhayam.Server.csproj" />
+
+4) README.md
+   - Describes the game, online play, how to run the server on your
+     Wi-Fi and how to publish it for the internet.
+
+5) Dhayam.Server.csproj  (new)
+   - ASP.NET Core web project, .NET 8.
+   - Copies game.html into the server output as wwwroot\index.html.
+
+6) Program.cs  (new)
+   - "/"        serves the game page
+   - "/healthz" returns "ok"
+   - "/ws"      WebSocket relay:
+       create  -> new room with a 4-letter code
+       join    -> join a room (same id = reconnect)
+       to      -> pass a message: friend -> host, host -> friends
+       tells the host when friends come and go, tells friends when
+       the host comes and goes, lists who is already in the room
+   - Limits: 8 people per room, 5000 rooms, 256 KB per message.
+   - Empty rooms are removed after 30 minutes.
+
+
+=====================================================================
+ PART 4 - STEPS
+=====================================================================
+
+--- A. Build and run the server (works now, .NET 8 is installed) ---
+
+  cd /d "D:\Sanjay\Dhayam-main\Dhayam-main\Dhayam-main\Dhayam"
+  dotnet build src\Dhayam.Server
+  dotnet run --project src\Dhayam.Server --urls http://0.0.0.0:5080
+
+  Open http://localhost:5080 in a browser to play.
+
+--- B. Play online on your own Wi-Fi ---
+
+  1. Run the server as in A. Allow port 5080 in Windows Firewall.
+  2. Find your PC's IP address:   ipconfig   (IPv4 Address)
+  3. On each phone open  http://<PC IP>:5080
+     (or in the app type <PC IP>:5080 as the server address).
+  4. One player: Play online -> Create a room -> Share invite.
+  5. Others: Play online -> enter the code -> Join -> Sit here.
+  6. Host presses Start game.
+
+--- C. Build the Windows / Android app (needs .NET 10 + MAUI) ---
+
+  1. Install the .NET 10 SDK.
+  2. Visual Studio Installer -> add ".NET Multi-platform App UI
+     development"   (or:  dotnet workload install maui)
+  3. dotnet --list-sdks          (a 10.x version must be listed)
+  4. dotnet build Dhayam.slnx
+     Windows only:  dotnet build src\Dhayam.App -f net10.0-windows10.0.19041.0
+     Android only:  dotnet build src\Dhayam.App -f net10.0-android
+  5. Tests:  dotnet test tests\Dhayam.Core.Tests
+
+--- D. Put the code on GitHub WITHOUT git commands (browser upload) ---
+
+  1. Open your repository on github.com.
+  2. For each CHANGED file in PART 2: open it on GitHub, click the
+     pencil (Edit), select all, paste the new code from PART 5, then
+     "Commit changes".
+     (game.html is large: it is easier to use step 3 for it.)
+  3. For files you have on disk: click "Add file" -> "Upload files",
+     drag the files in. Upload into the right folder - GitHub keeps
+     the folder you are in, so first open that folder on GitHub
+     (e.g. Dhayam/src/Dhayam.App/Resources/Raw) then upload.
+  4. For the NEW server files: open folder Dhayam/src on GitHub,
+     "Add file" -> "Create new file", type the name
+       Dhayam.Server/Program.cs
+     (typing "/" creates the folder), paste the code, commit.
+     Do the same for  Dhayam.Server/Dhayam.Server.csproj
+  5. Choose "Create a new branch" when committing if you want to
+     review first, then open a pull request and merge.
+
+--- E. Put the code on GitHub WITH git commands (cmd) ---
+
+  cd /d "D:\Sanjay\Dhayam-main\Dhayam-main\Dhayam-main"
+  git init
+  git remote add origin https://github.com/YOUR-USERNAME/Dhayam.git
+  git fetch origin
+  git reset origin/main
+  git checkout -b dhayam-online-game
+  git status
+  git config --global user.name "Your Name"
+  git config --global user.email "you@example.com"
+  git add .
+  git commit -m "Add full Dhayam game with computer players and online multiplayer"
+  git push -u origin dhayam-online-game
+
+  Then on GitHub: "Compare & pull request" -> Merge.
+
+  Common errors:
+   - "remote origin already exists"
+        git remote set-url origin https://github.com/YOUR-USERNAME/Dhayam.git
+   - "unknown revision origin/main"
+        your branch is called master: use  git reset origin/master
+   - "Please tell me who you are"
+        run the two git config lines above
+   - "Authentication failed" / "Permission denied" / 403
+        sign in with the GitHub window that pops up, or use a
+        Personal Access Token as the password (GitHub -> Settings ->
+        Developer settings -> Personal access tokens). You must have
+        write access to the repository.
+   - "rejected ... fetch first"
+        git pull --rebase origin dhayam-online-game   then push again
+
+
+=====================================================================
+ PART 5 - FULL CODE OF EVERY CHANGED AND NEW FILE
+=====================================================================
+Each file starts with a line  ##### FILE: <path>  and ends with
+##### END OF FILE.  Copy only what is between those two lines.
+
+game.html contains one very long line (const REC='...') - the
+recorded dice sound. Keep it on one line and copy it completely.
+
+
+##### FILE: Dhayam/Dhayam.slnx
+<Solution>
+  <Project Path="src/Dhayam.App/Dhayam.App.csproj"><Deploy /></Project>
+  <Project Path="src/Dhayam.Core/Dhayam.Core.csproj" />
+  <Project Path="src/Dhayam.Server/Dhayam.Server.csproj" />
+  <Project Path="tests/Dhayam.Core.Tests/Dhayam.Core.Tests.csproj" />
+</Solution>
+##### END OF FILE: Dhayam/Dhayam.slnx
+
+##### FILE: Dhayam/README.md
+# Dhayam
+1. In the Visual Studio Installer add the ".NET Multi-platform App UI development" workload (.NET 10).
+2. Open Dhayam.slnx and set Dhayam.App as the startup project.
+3. Choose "Windows Machine" or an Android emulator/phone, then press F5.
+4. Run tests from Test Explorer.
+
+The whole game is one self-contained page: src/Dhayam.App/Resources/Raw/game.html.
+You can also open it straight in a browser to play or test it.
+
+- 2 players, 4 players, or 2 vs 2 teams (partners sit opposite); 4 or 6 coins each.
+- Each seat can be a human, the computer, or a friend online.
+- Route: start lane down from Home, anticlockwise round all four arms,
+  then six finishing positions on the line and the centre (route index 0 to 67, as in Dhayam.Core).
+- Crossed squares are safe. Landing on an opponent on a plain square cuts it back to Home and gives an extra throw.
+- Optional rule: a side must cut an opponent before entering the finishing line.
+- The game is saved automatically and can be continued after closing the app.
+
+Dhayam.Core holds the same dice and move rules in C#; the screen does not use it yet.
+
+## Online play
+
+Friends play on their own phones through a small relay server, src/Dhayam.Server (ASP.NET Core, .NET 8).
+
+- One player taps **Play online → Create a room** and shares the 4-letter code (or the invite link).
+- The others tap **Play online**, enter the code and pick a seat. Open seats are played by the computer.
+- The device that created the room runs the game; the others send their throws and moves to it.
+- If someone loses connection they rejoin automatically. A friend who stays away for 25 seconds,
+  or leaves the room, is played by the computer.
+- The server also serves the game page, so a friend without the app can join from a phone browser
+  using the invite link.
+
+### Play on your own Wi-Fi
+
+Run the server on your PC:
+
+    dotnet run --project src/Dhayam.Server --urls http://0.0.0.0:5080
+
+Then on each phone, either open `http://<your PC's IP>:5080` in the browser, or in the app enter
+`<your PC's IP>:5080` as the server address. Allow port 5080 through Windows Firewall when asked.
+
+### Play over the internet
+
+Publish Dhayam.Server to any host that supports ASP.NET Core and WebSockets
+(for example Azure App Service with Web sockets turned on, or a Linux VPS behind HTTPS):
+
+    dotnet publish src/Dhayam.Server -c Release -o publish
+
+Use the HTTPS address. Then set `DEFAULT_SERVER` in game.html to that address so the app connects
+without anyone typing it, and rebuild the app.
+
+The relay keeps rooms in memory only: restarting it ends open rooms (the host's game carries on
+with the computer in the friends' seats).
+##### END OF FILE: Dhayam/README.md
+
+##### FILE: Dhayam/src/Dhayam.App/Platforms/Android/AndroidManifest.xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- usesCleartextTraffic allows ws:// to a server on your own Wi-Fi; a hosted server should use wss:// -->
+  <application android:allowBackup="true" android:label="Dhayam" android:usesCleartextTraffic="true" />
+  <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
+##### END OF FILE: Dhayam/src/Dhayam.App/Platforms/Android/AndroidManifest.xml
+
+##### FILE: Dhayam/src/Dhayam.Server/Dhayam.Server.csproj
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Dhayam.Server</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The same page the app shows, so friends can also join from a phone browser. -->
+    <Content Include="..\Dhayam.App\Resources\Raw\game.html" Link="wwwroot\index.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
+##### END OF FILE: Dhayam/src/Dhayam.Server/Dhayam.Server.csproj
+
+##### FILE: Dhayam/src/Dhayam.Server/Program.cs
+// Dhayam online relay.
+// One device (the host) runs the game. The server only keeps rooms and passes messages:
+// guest -> host (throws and moves), host -> guests (game state, dice, messages).
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+var builder = WebApplication.CreateBuilder(args);
+var app = builder.Build();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
+
+var rooms = new ConcurrentDictionary<string, Room>();
+var page = Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html");
+
+app.MapGet("/", () => Results.File(page, "text/html; charset=utf-8"));
+app.MapGet("/healthz", () => Results.Text("ok"));
+app.Map("/ws", async (HttpContext ctx) =>
+{
+    if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+    using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+    await Relay.Run(new Conn(ws), rooms, ctx.RequestAborted);
+});
+
+// Drop rooms nobody has used for 30 minutes.
+_ = Task.Run(async () =>
+{
+    while (true)
+    {
+        await Task.Delay(TimeSpan.FromMinutes(1));
+        foreach (var (code, room) in rooms)
+            lock (room) if (room.Clients.Count == 0 && DateTime.UtcNow - room.LastSeen > TimeSpan.FromMinutes(30)) rooms.TryRemove(code, out _);
+    }
+});
+
+app.Run();
+
+class Conn(WebSocket ws)
+{
+    public WebSocket Ws { get; } = ws;
+    public string? Id;
+    public Room? Room;
+    readonly SemaphoreSlim _lock = new(1, 1);
+
+    public async Task Send(JsonNode msg)
+    {
+        if (Ws.State != WebSocketState.Open) return;
+        var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
+        await _lock.WaitAsync();
+        try { await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
+        catch { /* the reader loop notices the closed socket */ }
+        finally { _lock.Release(); }
+    }
+}
+
+class Room(string code, string hostId)
+{
+    public string Code { get; } = code;
+    public string HostId { get; } = hostId;
+    public Dictionary<string, Conn> Clients { get; } = new();
+    public DateTime LastSeen = DateTime.UtcNow;
+    public Conn[] Others(string id) { lock (this) return Clients.Where(c => c.Key != id).Select(c => c.Value).ToArray(); }
+    public Conn? Get(string id) { lock (this) return Clients.GetValueOrDefault(id); }
+}
+
+static partial class Relay
+{
+    const int MaxMessage = 256 * 1024, MaxClients = 8, MaxRooms = 5000;
+    const string Letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    [GeneratedRegex("^[A-Za-z0-9_-]{6,40}$")] private static partial Regex IdRx();
+    [GeneratedRegex("^[A-Z]{4}$")] private static partial Regex RoomRx();
+
+    public static async Task Run(Conn c, ConcurrentDictionary<string, Room> rooms, CancellationToken ct)
+    {
+        var buf = new byte[16 * 1024];
+        try
+        {
+            while (c.Ws.State == WebSocketState.Open)
+            {
+                using var ms = new MemoryStream();
+                WebSocketReceiveResult r;
+                do
+                {
+                    r = await c.Ws.ReceiveAsync(buf, ct);
+                    if (r.MessageType == WebSocketMessageType.Close) return;
+                    ms.Write(buf, 0, r.Count);
+                    if (ms.Length > MaxMessage) { await c.Ws.CloseAsync(WebSocketCloseStatus.MessageTooBig, "too big", ct); return; }
+                } while (!r.EndOfMessage);
+                JsonNode? msg;
+                try { msg = JsonNode.Parse(ms.ToArray()); } catch { continue; }
+                if (msg is JsonObject o) await Handle(c, o, rooms);
+            }
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException) { }
+        finally { await Leave(c); }
+    }
+
+    static Task Error(Conn c, string text) => c.Send(new JsonObject { ["t"] = "error", ["e"] = text });
+
+    static async Task Handle(Conn c, JsonObject m, ConcurrentDictionary<string, Room> rooms)
+    {
+        var t = (string?)m["t"];
+        if (t is "create" or "join")
+        {
+            var id = (string?)m["id"];
+            if (id is null || !IdRx().IsMatch(id)) { await Error(c, "Bad player id"); return; }
+            if (c.Room != null) await Leave(c);
+            Room? room;
+            if (t == "create")
+            {
+                if (rooms.Count >= MaxRooms) { await Error(c, "The server is full. Try again later."); return; }
+                do room = new Room(Code(), id); while (!rooms.TryAdd(room.Code, room));
+            }
+            else
+            {
+                var code = ((string?)m["room"] ?? "").Trim().ToUpperInvariant();
+                if (!RoomRx().IsMatch(code) || !rooms.TryGetValue(code, out room)) { await Error(c, "No room with that code."); return; }
+            }
+            Conn? old; bool full;
+            lock (room)
+            {
+                old = room.Clients.GetValueOrDefault(id);
+                full = old == null && room.Clients.Count >= MaxClients;
+                if (!full) { room.Clients[id] = c; room.LastSeen = DateTime.UtcNow; }
+            }
+            if (full) { await Error(c, "That room is full."); return; }
+            if (old != null) { old.Room = null; _ = old.Ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "replaced", CancellationToken.None); }
+            c.Id = id; c.Room = room;
+            var hostOn = room.Get(room.HostId) != null;
+            var present = new JsonArray(room.Others(id).Select(o => (JsonNode?)JsonValue.Create(o.Id)).ToArray());
+            await c.Send(new JsonObject { ["t"] = t == "create" ? "created" : "joined", ["room"] = room.Code, ["host"] = room.HostId, ["hostOn"] = hostOn, ["peers"] = present });
+            if (id == room.HostId) foreach (var o in room.Others(id)) await o.Send(new JsonObject { ["t"] = "host", ["on"] = true });
+            else if (room.Get(room.HostId) is { } h) await h.Send(new JsonObject { ["t"] = "peer", ["id"] = id, ["on"] = true });
+            return;
+        }
+        if (t == "to" && c.Room is { } rm && c.Id is { } me && m["m"] is JsonObject body)
+        {
+            rm.LastSeen = DateTime.UtcNow;
+            var wrapped = new JsonObject { ["t"] = "msg", ["from"] = me, ["m"] = body.DeepClone() };
+            if (me != rm.HostId) { if (rm.Get(rm.HostId) is { } h) await h.Send(wrapped); return; }
+            var to = (string?)m["to"];
+            foreach (var o in rm.Others(me))
+                if (to == null || o.Id == to) await o.Send(wrapped.DeepClone());
+        }
+    }
+
+    static async Task Leave(Conn c)
+    {
+        var room = c.Room; var id = c.Id;
+        if (room == null || id == null) return;
+        c.Room = null;
+        lock (room)
+        {
+            if (room.Clients.GetValueOrDefault(id) != c) return;
+            room.Clients.Remove(id); room.LastSeen = DateTime.UtcNow;
+        }
+        if (id == room.HostId) foreach (var o in room.Others(id)) await o.Send(new JsonObject { ["t"] = "host", ["on"] = false });
+        else if (room.Get(room.HostId) is { } h) await h.Send(new JsonObject { ["t"] = "peer", ["id"] = id, ["on"] = false });
+    }
+
+    static string Code() => string.Concat(Enumerable.Range(0, 4).Select(_ => Letters[RandomNumberGenerator.GetInt32(Letters.Length)]));
+}
+##### END OF FILE: Dhayam/src/Dhayam.Server/Program.cs
+
+##### FILE: Dhayam/src/Dhayam.App/Resources/Raw/game.html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dhayam · தாயம்</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b110d">
+<meta name="description" content="Traditional Tamil Dhayam (Thaayam) board game with brass Dayakattai dice. 2 or 4 players, or 2 vs 2 teams, against friends or the computer.">
+<style>
+:root{
+  --bg:#1b110d;--bg2:#2a1810;--card:rgba(255,236,214,.06);--card2:rgba(255,236,214,.11);--line:rgba(255,226,196,.16);
+  --fg:#f7ebdc;--mut:#c4ab93;--ac:#eaa94a;--acfg:#1b110d;--cur:#eaa94a;--hdr:54px;
+  --wood1:#7a2a18;--wood2:#4f170c;--chalk:rgba(255,246,230,.88);
+  color-scheme:dark;
+}
+:root[data-theme=light]{
+  --bg:#f4e9d7;--bg2:#e9d6b9;--card:rgba(110,45,20,.06);--card2:rgba(110,45,20,.11);--line:rgba(110,45,20,.18);
+  --fg:#2b1810;--mut:#7d5d48;--ac:#9b2d1c;--acfg:#fff8ee;color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:radial-gradient(900px 600px at 80% -10%,var(--bg2),transparent 70%),radial-gradient(700px 500px at -10% 110%,var(--bg2),transparent 70%),var(--bg);
+  color:var(--fg);font:15px/1.35 system-ui,"Segoe UI",Roboto,"Noto Sans Tamil","Nirmala UI","Latha",sans-serif;
+  overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;overflow:hidden;
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+
+/* header */
+header{height:var(--hdr);flex:none;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px}
+.brand{display:flex;align-items:baseline;gap:8px;margin-right:auto;min-width:0}
+.brand b{font-size:24px;color:var(--ac);letter-spacing:.5px}
+.brand span{font-size:13px;color:var(--mut);letter-spacing:2px;text-transform:uppercase;white-space:nowrap}
+.ib{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--fg);background:var(--card)}
+.ib:hover{background:var(--card2)}
+.ib svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ib.off{opacity:.55}
+
+/* layout */
+main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:4px 8px 10px}
+#boardWrap{
+  --bs:min(calc(100vw - 16px),calc(100vh - var(--hdr) - 300px),760px);
+  --bs:min(calc(100vw - 16px),calc(100dvh - var(--hdr) - 300px),760px);
+  width:var(--bs);height:var(--bs);flex:none;position:relative;border-radius:18px;
+  background:
+    radial-gradient(120% 90% at 30% 20%,rgba(255,190,140,.16),transparent 60%),
+    repeating-linear-gradient(97deg,rgba(0,0,0,.06) 0 2px,transparent 2px 9px),
+    repeating-linear-gradient(93deg,rgba(255,220,180,.04) 0 1px,transparent 1px 23px),
+    linear-gradient(160deg,var(--wood1),var(--wood2));
+  box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 0 0 2px rgba(255,220,180,.08),inset 0 0 60px rgba(0,0,0,.35);
+}
+#board{width:100%;height:100%;display:block;touch-action:manipulation}
+aside{width:min(100%,560px);flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+
+@media (min-width:760px) and (min-aspect-ratio:1/1){
+  main{flex-direction:row;justify-content:center;gap:22px;padding:6px 20px 16px}
+  #boardWrap{
+    --bs:min(calc(100vh - var(--hdr) - 26px),calc(100vw - 430px),940px);
+    --bs:min(calc(100dvh - var(--hdr) - 26px),calc(100vw - 430px),940px);
+  }
+  aside{width:360px;flex:none;justify-content:center;align-self:stretch}
+}
+@media (max-height:560px) and (min-aspect-ratio:1/1){
+  :root{--hdr:46px}
+  main{flex-direction:row;justify-content:center;gap:12px;padding:2px 10px 8px}
+  #boardWrap{--bs:min(calc(100vh - var(--hdr) - 12px),calc(100vw - 340px));--bs:min(calc(100dvh - var(--hdr) - 12px),calc(100vw - 340px))}
+  aside{width:300px;flex:none;justify-content:center;gap:6px;align-self:stretch}
+}
+
+/* players */
+#players{display:grid;grid-template-columns:repeat(var(--n,2),1fr);gap:6px}
+.pc{--c:#fff;position:relative;background:var(--card);border-radius:12px;padding:7px 9px 9px;min-width:0;border:2px solid transparent;transition:border-color .25s,background .25s,transform .25s}
+.pc.on{border-color:var(--c);background:var(--card2)}
+.pc.out{opacity:.6}
+.pc .top{display:flex;align-items:center;gap:6px;min-width:0}
+.pc .dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+.pc b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc small{display:block;color:var(--mut);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.pc .bar{height:5px;border-radius:3px;background:rgba(127,127,127,.25);margin-top:6px;overflow:hidden}
+.pc .bar i{display:block;height:100%;background:var(--c);border-radius:3px;transition:width .4s}
+.pc .medal{position:absolute;top:5px;right:7px;font-size:13px}
+@media (max-width:759px),(max-aspect-ratio:1/1){.pc small{display:none}.pc{padding:6px 8px 7px}}
+@media (min-width:760px) and (min-aspect-ratio:1/1){#players{grid-template-columns:1fr 1fr}}
+
+/* turn + dice */
+#turn{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:16px;min-height:22px}
+#turn .dot{width:12px;height:12px;border-radius:50%;background:var(--cur);box-shadow:0 0 12px var(--cur)}
+.stagebox{position:relative;width:100%;height:calc(150px * var(--ds,1));flex:none}
+.stage{position:absolute;left:50%;top:0;width:300px;height:150px;margin-left:-150px;transform:scale(var(--ds,1));transform-origin:50% 0;border-radius:16px;
+  background:radial-gradient(ellipse at 50% 40%,#9b4a2a,#5a2414 75%);box-shadow:inset 0 0 0 2px rgba(255,210,160,.12),inset 0 6px 30px rgba(0,0,0,.45);overflow:hidden;cursor:pointer}
+.stage::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 7px);pointer-events:none}
+.lane{position:absolute;left:0;right:0;top:24px}
+.lane+.lane{top:88px}
+.sh{position:absolute;left:50%;top:36px;width:250px;height:12px;margin-left:-125px;border-radius:50%;background:#000;opacity:.4;filter:blur(7px)}
+.tilt{height:40px;width:260px;margin:0 auto;transform-style:preserve-3d}
+.stage.big{animation:flash .9s}
+@keyframes flash{30%{box-shadow:inset 0 0 60px #ffd76a}}
+.bar3{position:relative;width:100%;height:100%;transform-style:preserve-3d}
+.f{position:absolute;inset:0;display:flex;justify-content:space-evenly;align-items:center;background:linear-gradient(#8a6410,#f6d878 40%,#c89a2c 65%,#7d5a0c);border-radius:5px;border:1px solid #6d4e08;backface-visibility:hidden}
+.f i{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 60% 65%,#d9ad45,#3d2a02 70%)}
+.stage .result{position:absolute;right:10px;bottom:8px;font-weight:800;font-size:15px;color:#ffe9b8;background:rgba(0,0,0,.35);padding:2px 9px;border-radius:10px;opacity:0;transition:opacity .2s;z-index:2}
+.stage .result.show{opacity:1}
+
+#msg{text-align:center;min-height:21px;color:var(--mut);font-size:14px}
+#msg b{color:var(--fg)}
+.controls{display:flex;gap:8px;align-items:stretch}
+#vals{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-content:center;min-height:50px;padding:5px;border-radius:14px;background:var(--card)}
+#vals:empty::before{content:"Values appear here";color:var(--mut);font-size:13px;margin:auto}
+.chip{min-width:44px;height:40px;padding:0 10px;border-radius:11px;font-weight:800;font-size:19px;background:var(--card2);border:2px solid transparent;transition:transform .15s,background .15s}
+.chip.sel{background:var(--cur);color:#1b110d;border-color:rgba(255,255,255,.6);transform:translateY(-2px)}
+.chip.dim{opacity:.35}
+.chip:disabled{cursor:default}
+.chip.pop{animation:pop .35s}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}}
+#throw{flex:none;min-width:128px;border-radius:14px;padding:8px 16px;font-weight:800;font-size:18px;background:linear-gradient(#f3c063,#d98d2a);color:#2a1206;box-shadow:0 4px 0 #8a4f12,0 8px 18px rgba(0,0,0,.3);transition:transform .1s,box-shadow .1s,opacity .2s;line-height:1.1}
+#throw small{display:block;font-size:12px;font-weight:600;opacity:.8}
+#throw:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #8a4f12}
+#throw:disabled{opacity:.45;cursor:default;box-shadow:0 4px 0 #8a4f12}
+#throw.ready{animation:nudge 1.6s infinite}
+@keyframes nudge{0%,80%,100%{transform:none}88%{transform:translateY(-3px)}}
+@media (min-width:760px) and (min-aspect-ratio:1/1){.controls{flex-direction:column}#throw{padding:14px;font-size:20px}}
+
+/* board svg */
+.cell{fill:rgba(255,240,220,.035);stroke:var(--chalk);stroke-width:.055}
+.chalk{stroke:var(--chalk);stroke-width:.055;fill:none;stroke-linecap:round}
+.yard{fill-opacity:.08;stroke-width:.05;stroke-dasharray:.16 .12;transition:stroke-width .3s}
+.yard.act{stroke-width:.11;stroke-dasharray:none;animation:glow 1.4s infinite alternate}
+@keyframes glow{to{fill-opacity:.2}}
+.yname{fill:var(--chalk);font-size:.52px;font-weight:700;text-anchor:middle;font-family:inherit}
+.ysub{fill:var(--chalk);opacity:.7;font-size:.36px;text-anchor:middle;letter-spacing:.03px}
+.coin{transition:transform .17s cubic-bezier(.3,.7,.4,1.3)}
+.coin.slow{transition:transform .55s cubic-bezier(.4,0,.2,1)}
+.coin .halo{fill:none;stroke:#fff3b0;stroke-width:.07;opacity:0}
+.coin.can .halo{opacity:1;animation:pulse .8s infinite alternate}
+.coin.can{cursor:pointer}
+@keyframes pulse{from{stroke-opacity:.25}to{stroke-opacity:1}}
+.ghost{fill:none;stroke-width:.06;stroke-dasharray:.12 .09;opacity:.95;animation:spin 6s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.boom{fill:none;stroke:#ffe08a;stroke-width:.12;animation:boom .6s forwards;transform-box:fill-box;transform-origin:center}
+@keyframes boom{from{transform:scale(.3);opacity:1}to{transform:scale(2.4);opacity:0}}
+
+/* modals */
+.modal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(10,5,3,.62);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.modal.show{display:flex}
+.sheet{width:min(520px,100%);max-height:100%;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 30px 60px rgba(0,0,0,.5);-webkit-user-select:text;user-select:text}
+.sheet h2{margin:0 0 2px;font-size:24px;color:var(--ac)}
+.sheet h3{margin:18px 0 8px;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--mut)}
+.sheet p,.sheet li{color:var(--fg);opacity:.92}
+.sheet .sub{color:var(--mut);margin:0 0 6px}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;padding:9px 6px;border-radius:9px;font-weight:700;color:var(--mut)}
+.seg button.on{background:var(--ac);color:var(--acfg)}
+.prow{display:flex;align-items:center;gap:8px;margin:6px 0}
+.prow .dot{width:16px;height:16px;border-radius:50%;flex:none}
+.prow input{flex:1;min-width:0;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card);-webkit-user-select:text;user-select:text}
+.prow .tag{font-size:11px;color:var(--mut);width:46px;text-align:center;flex:none}
+.tog{padding:9px 12px;border-radius:10px;background:var(--card2);font-weight:700;min-width:84px}
+.tog.cpu{background:var(--ac);color:var(--acfg)}
+.opt{display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer}
+.opt input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--ac);flex:none}
+.opt small{display:block;color:var(--mut)}
+.btns{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.btn{flex:1;padding:13px 16px;border-radius:13px;font-weight:800;font-size:16px;background:var(--card2);min-width:140px}
+.btn.pri{background:linear-gradient(#f3c063,#d98d2a);color:#2a1206}
+table.dv{border-collapse:collapse;width:100%;font-size:14px}
+table.dv td,table.dv th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+.win{text-align:center}
+.win .trophy{font-size:64px;line-height:1;margin:4px 0 8px;animation:bob 1.4s infinite alternate}
+@keyframes bob{to{transform:translateY(-6px)}}
+.rank{display:flex;align-items:center;gap:8px;justify-content:center;margin:4px 0;font-weight:700}
+#toast{position:fixed;left:50%;top:calc(var(--hdr) + 10px + env(safe-area-inset-top));transform:translate(-50%,-20px);opacity:0;z-index:15;background:#1b110dee;color:#ffe9c7;border:1px solid rgba(255,220,170,.3);padding:9px 16px;border-radius:12px;font-weight:700;transition:.3s;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:30}
+[hidden]{display:none!important}
+.ib.net{width:auto;padding:0 11px;gap:7px;display:flex;align-items:center;font-weight:800;letter-spacing:2px;font-size:14px}
+.ib.net i{width:8px;height:8px;border-radius:50%;background:#3fd08f;box-shadow:0 0 8px #3fd08f}
+.ib.net.wait i{background:#f6b93b;box-shadow:0 0 8px #f6b93b;animation:blink .8s infinite alternate}
+@keyframes blink{to{opacity:.25}}
+.code{font-size:46px;font-weight:900;letter-spacing:12px;text-align:center;color:var(--ac);margin:4px 0 0;padding-left:12px;-webkit-user-select:all;user-select:all}
+.err{color:#e5533d;font-weight:700;min-height:20px;margin:10px 0 0}
+.seat{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:var(--card);margin:6px 0}
+.seat .dot{width:16px;height:16px;border-radius:50%;flex:none}
+.seat .nm{flex:1;min-width:0}
+.seat .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .nm small{color:var(--mut)}
+.seat button{padding:8px 12px;border-radius:10px;background:var(--card2);font-weight:700;flex:none}
+.seat button.pri{background:var(--ac);color:var(--acfg)}
+.codein{text-transform:uppercase;letter-spacing:8px;font-weight:800;text-align:center;font-size:20px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.coin{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><b>தாயம்</b><span>Dhayam</span></div>
+    <button class="ib net" id="bNet" hidden title="Online room" aria-label="Online room"><i></i><span></span></button>
+    <button class="ib" id="bRules" title="How to play" aria-label="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 1 1 3.8 2.6c-.7.3-1.1.9-1.1 1.7v.6M12 17.2v.1"/></svg></button>
+    <button class="ib" id="bSound" title="Sound" aria-label="Sound on"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+    <button class="ib" id="bTheme" title="Light or dark" aria-label="Switch light or dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+    <button class="ib" id="bNew" title="New game" aria-label="New game"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  </header>
+  <main>
+    <div id="boardWrap"><svg id="board" viewBox="-0.35 -0.35 15.7 15.7" role="img" aria-label="Dhayam board"></svg></div>
+    <aside>
+      <div id="players"></div>
+      <div id="turn"><span class="dot"></span><span id="turnName"></span></div>
+      <div class="stagebox"><div class="stage" id="stage" title="Throw">
+        <div class="lane"><div class="sh"></div><div class="hop"><div class="tilt"><div class="bar3"></div></div></div></div>
+        <div class="lane"><div class="sh"></div><div class="hop"><div class="tilt"><div class="bar3"></div></div></div></div>
+        <div class="result" id="result"></div>
+      </div></div>
+      <div id="msg" role="status" aria-live="polite"></div>
+      <div class="controls">
+        <div id="vals" aria-label="Thrown values"></div>
+        <button id="throw">Throw<small>வீசு</small></button>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="modal" id="mSetup" role="dialog" aria-modal="true" aria-labelledby="setupTitle"><div class="sheet">
+  <h2 id="setupTitle">தாயம் · Dhayam</h2>
+  <p class="sub">The traditional Tamil race game, played with two brass Dayakattai.</p>
+  <h3>Players</h3>
+  <div class="seg" id="sMode"><button data-v="2">2 Players</button><button data-v="4">4 Players</button><button data-v="t">2 vs 2 Teams</button></div>
+  <div id="sPlayers" style="margin-top:8px"></div>
+  <h3>Coins each</h3>
+  <div class="seg" id="sCoins"><button data-v="4">4 coins</button><button data-v="6">6 coins</button></div>
+  <h3>Rules</h3>
+  <label class="opt"><input type="checkbox" id="sCut"><span>Cut before going home<small>A side must cut at least one opponent coin before its coins may enter the finishing line.</small></span></label>
+  <label class="opt"><input type="checkbox" id="sAuto"><span>Auto-move<small>When only one move is possible, it is played for you.</small></span></label>
+  <div class="btns"><button class="btn" id="sResume" hidden>Continue game</button><button class="btn pri" id="sStart">Start game</button></div>
+  <div class="btns" style="margin-top:10px"><button class="btn" id="sOnline">🌐 Play online with friends</button></div>
+</div></div>
+
+<div class="modal" id="mRules" role="dialog" aria-modal="true" aria-labelledby="rulesTitle"><div class="sheet">
+  <h2 id="rulesTitle">How to play</h2>
+  <p class="sub">Take every coin once round the board and into the centre (Home).</p>
+  <h3>Throwing</h3>
+  <p>Each Dayakattai has the faces 1, 2, 3 and one empty face. Add the two faces; two empty faces count as <b>12</b>.</p>
+  <table class="dv"><tr><th>Value</th><th>Chance</th><th>Throw again?</th></tr>
+  <tr><td>1</td><td>2 in 16</td><td>Yes</td></tr><tr><td>2</td><td>3 in 16</td><td>No</td></tr><tr><td>3</td><td>4 in 16</td><td>No</td></tr>
+  <tr><td>4</td><td>3 in 16</td><td>No</td></tr><tr><td>5</td><td>2 in 16</td><td>Yes</td></tr><tr><td>6</td><td>1 in 16</td><td>Yes</td></tr><tr><td>12</td><td>1 in 16</td><td>Yes</td></tr></table>
+  <p>Keep throwing while you get 1, 5, 6 or 12. A 2, 3 or 4 ends the throwing. Then use all your values, in any order, on your coins. Each value moves one coin.</p>
+  <h3>Moving</h3>
+  <ul>
+    <li>All coins start at Home. A <b>1</b> brings a coin out onto your coloured start lane.</li>
+    <li>Coins go down the start lane, then anticlockwise round all four arms.</li>
+    <li>After the full round a coin leaves the squares and climbs the dotted finishing line to the centre. Reaching the centre needs the exact value.</li>
+    <li>Land on an opponent's coin on a plain square to <b>cut</b> it: it goes back to Home and you throw again.</li>
+    <li>Crossed squares are safe. Coins there cannot be cut, and an opponent cannot enter a crossed square you occupy.</li>
+    <li>Coins of the same side may share a square.</li>
+  </ul>
+  <h3>Teams</h3>
+  <p>Partners sit opposite each other. Each player needs their own 1 to open their own coins. Once your coins are all home, you may use your values on your partner's coins that are already out. A team wins when all its coins are home.</p>
+  <h3>Controls</h3>
+  <p>Tap Throw, the dice, or press Space. Then tap a value and a glowing coin, or tap the dashed ring where the coin would land. Keys 1 to 9 pick a value.</p>
+  <div class="btns"><button class="btn pri" data-close>Got it</button></div>
+</div></div>
+
+<div class="modal" id="mWin" role="dialog" aria-modal="true"><div class="sheet win">
+  <div class="trophy">🏆</div>
+  <h2 id="winTitle"></h2>
+  <div id="winList"></div>
+  <div class="btns"><button class="btn" id="wSetup">New setup</button><button class="btn pri" id="wAgain">Play again</button></div>
+</div></div>
+
+<div class="modal" id="mOnline" role="dialog" aria-modal="true" aria-labelledby="onlineTitle"><div class="sheet">
+  <h2 id="onlineTitle">Play online</h2>
+  <p class="sub">Each friend plays on their own phone. One person creates a room and shares the 4-letter code.</p>
+  <h3>Your name</h3>
+  <div class="prow"><input id="oName" maxlength="16" placeholder="Your name" autocomplete="nickname"></div>
+  <div id="oServerBox"><h3>Server</h3>
+    <div class="prow"><input id="oServer" placeholder="e.g. 192.168.1.20:5080 or https://your-server" autocomplete="url" inputmode="url"></div>
+    <p class="sub" style="font-size:13px">The address of the Dhayam server. Everyone must use the same one.</p></div>
+  <div class="btns"><button class="btn pri" id="oCreate">Create a room</button></div>
+  <h3>Or join a friend's room</h3>
+  <div class="prow"><input id="oCode" class="codein" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" aria-label="Room code"><button class="btn" id="oJoin" style="flex:none;min-width:110px">Join</button></div>
+  <p class="err" id="oErr" role="alert"></p>
+  <div class="btns"><button class="btn" id="oBack">Back</button></div>
+</div></div>
+
+<div class="modal" id="mLobby" role="dialog" aria-modal="true" aria-labelledby="lobbyTitle"><div class="sheet">
+  <h2 id="lobbyTitle">Online room</h2>
+  <div class="code" id="lCode"></div>
+  <p class="sub" style="text-align:center">Friends choose <b>Play online</b> and enter this code.</p>
+  <div class="btns" style="margin-top:8px"><button class="btn" id="lShare">📤 Share invite</button></div>
+  <div id="lHost">
+    <h3>Game</h3>
+    <div class="seg" id="lMode"><button data-v="2">2 Players</button><button data-v="4">4 Players</button><button data-v="t">2 vs 2</button></div>
+    <div class="seg" id="lCoins" style="margin-top:6px"><button data-v="4">4 coins</button><button data-v="6">6 coins</button></div>
+    <label class="opt"><input type="checkbox" id="lCut"><span>Cut before going home</span></label>
+  </div>
+  <p class="sub" id="lInfo"></p>
+  <h3>Seats</h3>
+  <div id="lSeats"></div>
+  <p class="sub" id="lWait" style="text-align:center">Waiting for the host to start the game…</p>
+  <div class="btns"><button class="btn" id="lLeave">Leave room</button><button class="btn" id="lBack">Back to game</button><button class="btn pri" id="lStart">Start game</button></div>
+</div></div>
+
+<div id="toast"></div>
+<canvas id="confetti"></canvas>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const NS='http://www.w3.org/2000/svg';
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- board geometry ----------
+   15x15 grid, cross arms 3 wide, plus the four corner squares beside the centre.
+   Route for the bottom seat; other seats are the same route turned 90 degrees. */
+const SEATCOL=['#f6b93b','#3fd08f','#55acff','#f472b6'];
+const SEATDARK=['#a8690a','#14804f','#1d5fb0','#b02a72'];
+const R=[],C=(x,y)=>R.push([x+.5,y+.5]),L=(x,y)=>R.push([x,y]);
+for(let y=9;y<=14;y++)C(7,y);          // 0-5   start lane, down from Home
+for(let y=14;y>=9;y--)C(8,y);          // 6-11  up the bottom arm
+C(9,9);                                // 12
+for(let x=9;x<=14;x++)C(x,8);          // 13-18 out along the right arm
+C(14,7);                               // 19
+for(let x=14;x>=9;x--)C(x,6);          // 20-25
+C(9,5);                                // 26
+for(let y=5;y>=0;y--)C(8,y);           // 27-32 up the top arm
+C(7,0);                                // 33
+for(let y=0;y<=5;y++)C(6,y);           // 34-39
+C(5,5);                                // 40
+for(let x=5;x>=0;x--)C(x,6);           // 41-46 left arm
+C(0,7);                                // 47
+for(let x=0;x<=5;x++)C(x,8);           // 48-53
+C(5,9);                                // 54
+for(let y=9;y<=14;y++)C(6,y);          // 55-60 down the bottom arm to the bottom-left box
+for(let y=14;y>=9;y--)L(6,y);          // 61-66 finishing positions on the line
+R.push([7.5,8.35]);                    // 67    centre
+const LANE=61, FIN=67;
+const SAFE=new Set([[7,0],[0,7],[14,7],[7,14],[5,5],[9,5],[5,9],[9,9]].map(([x,y])=>key([x+.5,y+.5])));
+function key(p){return Math.round(p[0]*4)+'_'+Math.round(p[1]*4)}
+function rot(p,s){let[x,y]=p;for(let i=0;i<s;i++)[x,y]=[y,15-x];return[x,y]}
+function rotv(v,s){let[x,y]=v;for(let i=0;i<s;i++)[x,y]=[y,-x];return[x,y]}
+
+/* ---------- state ---------- */
+const DEFNAMES=['You','Kavin','Nila','Arun'];
+let setup=Object.assign({mode:'2',coins:4,cut:false,auto:true,names:DEFNAMES.slice(),ai:[false,true,true,true]},store.get('dhayam.setup',{}));
+let S=null, busyT=0, aiT=0, soundOn=store.get('dhayam.sound',true);
+
+const seatOf=pi=>S.P[pi].seat;
+const team=pi=>S.cfg.mode==='t'?S.P[pi].seat%2:pi;
+const ptOf=(pi,pos)=>rot(R[pos],seatOf(pi));
+const allDone=pi=>S.coins.every(c=>c.o!==pi||c.pos===FIN);
+const teamDone=t=>S.coins.every(c=>team(c.o)!==t||c.pos===FIN);
+const cur=()=>S.P[S.turn];
+const enemiesAt=(t,k)=>S.coins.filter(o=>team(o.o)!==t&&o.pos>=0&&o.pos<LANE&&key(ptOf(o.o,o.pos))===k);
+
+function controls(pi,c){
+  if(c.o===pi)return true;
+  return S.cfg.mode==='t'&&team(c.o)===team(pi)&&allDone(pi)&&c.pos>=0;
+}
+function target(c,v,pi){
+  if(c.pos===FIN||!controls(pi,c))return null;
+  if(c.pos<0)return v===1?0:null;
+  const t=c.pos+v;
+  if(t>FIN)return null;
+  if(t>=LANE&&c.pos<LANE&&S.cfg.cut&&!S.cut[team(c.o)])return null;
+  if(t<LANE){const k=key(ptOf(c.o,t));if(SAFE.has(k)&&enemiesAt(team(c.o),k).length)return null}
+  return t;
+}
+function legal(pi){
+  const out=[],seenV=new Set();
+  S.vals.forEach((v,vi)=>{
+    if(seenV.has(v))return;seenV.add(v);
+    const seenC=new Set();
+    S.coins.forEach((c,ci)=>{
+      const id=c.o+':'+c.pos;if(seenC.has(id))return;
+      const t=target(c,v,pi);if(t!==null){seenC.add(id);out.push({vi,ci,v,t})}
+    });
+  });
+  return out;
+}
+
+function newGame(){
+  if(NET.on)return NET.host?newOnlineGame():undefined;
+  const m=setup.mode,seats=m==='2'?[0,2]:[0,1,2,3];
+  const P=seats.map(s=>({seat:s,name:(setup.names[s]||'').trim()||('Player '+(s+1)),ai:!!setup.ai[s]}));
+  S={cfg:{mode:m,coins:+setup.coins,cut:!!setup.cut,auto:!!setup.auto},P,
+     coins:P.flatMap((_,pi)=>Array.from({length:+setup.coins},()=>({o:pi,pos:-1}))),
+     turn:0,vals:[],sel:0,phase:'throw',cut:{},places:[],last:null,gid:Date.now(),net:null};
+  say(`<b>${esc(cur().name)}</b>, throw the Dayakattai. A 1 brings a coin out.`);
+  start();
+}
+function start(){
+  clearTimeout(busyT);clearTimeout(aiT);
+  buildBoard();buildCoins();
+  closeModals();
+  requestAnimationFrame(fitDice);
+  settle(true);
+}
+
+/* ---------- board drawing ---------- */
+const board=$('#board');
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+let gCoins,gGhost,gFx;
+function buildBoard(){
+  board.innerHTML='';
+  const defs=el('defs',{},board);
+  defs.innerHTML=`<filter id="chalk" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale=".045"/></filter>`+
+    SEATCOL.map((c,i)=>`<radialGradient id="cg${i}" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".22" stop-color="${c}"/><stop offset="1" stop-color="${SEATDARK[i]}"/></radialGradient>`).join('');
+  const seats=S.P.map(p=>p.seat);
+  const tint=el('g',{},board);
+  // seat tints: centre triangles, start lanes, finishing dots, yards
+  S.P.forEach((p,pi)=>{
+    const s=p.seat,col=SEATCOL[s];
+    const tri=[[6,9],[9,9],[7.5,7.5]].map(q=>rot(q,s).join(',')).join(' ');
+    el('polygon',{points:tri,fill:col,'fill-opacity':.28},tint);
+    for(let i=0;i<6;i++){const [x,y]=rot(R[i],s);el('rect',{x:x-.5,y:y-.5,width:1,height:1,fill:col,'fill-opacity':i===0?.42:.16},tint)}
+    const [ex,ey]=rot([7.5,9.62],s),[dx,dy]=rotv([0,.28],s);
+    el('path',{d:`M${ex-dx} ${ey-dy}L${ex+dx} ${ey+dy}M${ex+dx+rotv([-.17,-.17],s)[0]} ${ey+dy+rotv([-.17,-.17],s)[1]}L${ex+dx} ${ey+dy}L${ex+dx+rotv([.17,-.17],s)[0]} ${ey+dy+rotv([.17,-.17],s)[1]}`,stroke:col,'stroke-width':.09,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'},tint);
+    const [cx,cy]=rot([12.5,12.5],s);
+    el('rect',{x:cx-2.3,y:cy-2.3,width:4.6,height:4.6,rx:.45,fill:col,stroke:col,class:'yard','data-p':pi},tint);
+    const t=el('text',{x:cx,y:cy-1.45,class:'yname'},tint);t.textContent=p.name.length>12?p.name.slice(0,11)+'…':p.name;
+    const sub=el('text',{x:cx,y:cy-1.0,class:'ysub'},tint);
+    sub.textContent=(p.ai?'CPU':'')+(S.cfg.mode==='t'?(p.ai?' · ':'')+'TEAM '+'AB'[s%2]:'');
+  });
+  // chalk lines
+  const g=el('g',{filter:'url(#chalk)'},board);
+  let d='';
+  for(let x=0;x<15;x++)for(let y=0;y<15;y++){
+    const arm=(x>5&&x<9&&(y<6||y>8))||(y>5&&y<9&&(x<6||x>8)),corner=(x===5||x===9)&&(y===5||y===9);
+    if(!arm&&!corner)continue;
+    el('rect',{x,y,width:1,height:1,class:'cell'},g);
+    if(SAFE.has(key([x+.5,y+.5])))d+=`M${x+.14} ${y+.14}L${x+.86} ${y+.86}M${x+.86} ${y+.14}L${x+.14} ${y+.86}`;
+  }
+  d+='M6 6L9 9M9 6L6 9';
+  el('rect',{x:6,y:6,width:3,height:3,class:'cell','stroke-width':.09},g);
+  el('path',{d,class:'chalk'},g);
+  el('circle',{cx:7.5,cy:7.5,r:.24,class:'chalk'},g);
+  // finishing dots on the line
+  S.P.forEach(p=>{for(let i=LANE;i<FIN;i++){const[x,y]=rot(R[i],p.seat);el('circle',{cx:x,cy:y,r:.085,fill:SEATCOL[p.seat],stroke:'rgba(0,0,0,.4)','stroke-width':.03},board)}});
+  gGhost=el('g',{},board);gCoins=el('g',{},board);gFx=el('g',{},board);
+}
+function buildCoins(){
+  gCoins.innerHTML='';
+  S.coins.forEach((c,i)=>{
+    const s=seatOf(c.o);
+    const g=el('g',{class:'coin','data-i':i},gCoins);
+    el('circle',{class:'halo',r:.5},g);
+    el('ellipse',{cx:.05,cy:.1,rx:.36,ry:.33,fill:'rgba(0,0,0,.45)'},g);
+    el('circle',{r:.36,fill:`url(#cg${s})`,stroke:'rgba(25,10,5,.8)','stroke-width':.045},g);
+    el('circle',{r:.22,fill:'none',stroke:'rgba(255,255,255,.4)','stroke-width':.035},g);
+    if(S.cfg.mode==='t'&&s%2)el('circle',{r:.07,fill:'rgba(255,255,255,.85)'},g);
+    c.el=g;
+  });
+}
+const STACK={1:[[0,0]],2:[[-.21,0],[.21,0]],3:[[-.21,-.16],[.21,-.16],[0,.2]],4:[[-.2,-.2],[.2,-.2],[-.2,.2],[.2,.2]]};
+const SCALE={1:1,2:.78,3:.68,4:.64};
+function layout(){
+  const groups=new Map();
+  S.coins.forEach((c,i)=>{
+    let gk,base;
+    if(c.pos<0){gk='y'+c.o}else if(c.pos===FIN){gk='f'+c.o}else{base=ptOf(c.o,c.pos);gk=key(base)}
+    if(!groups.has(gk))groups.set(gk,{base,list:[]});
+    groups.get(gk).list.push(i);
+  });
+  groups.forEach((g,gk)=>{
+    const n=g.list.length;
+    g.list.forEach((ci,j)=>{
+      const c=S.coins[ci],s=seatOf(c.o);let x,y,sc;
+      if(gk[0]==='y'){
+        const cols=S.cfg.coins>4?3:2,rows=Math.ceil(n/cols),col=j%cols,row=Math.floor(j/cols),[cx,cy]=rot([12.5,12.5],s);
+        const inRow=Math.min(cols,n-row*cols);
+        x=cx+(col-(inRow-1)/2)*1.02;y=cy+.45+(row-(rows-1)/2)*1.02;sc=1;
+      }else if(gk[0]==='f'){
+        const [bx,by]=rot(R[FIN],s),col=j%3,row=Math.floor(j/3),rows=Math.ceil(n/3);
+        const [ox,oy]=rotv([(col-1)*.42,(row-(rows-1)/2)*.4],s);
+        x=bx+ox;y=by+oy;sc=.5;
+      }else{
+        let off,sc0;
+        if(n<=4){off=STACK[n][j];sc0=SCALE[n]}
+        else{const k=Math.ceil(Math.sqrt(n)),col=j%k,row=Math.floor(j/k);off=[(col-(k-1)/2)*.26,(row-(Math.ceil(n/k)-1)/2)*.26];sc0=.5}
+        x=g.base[0]+off[0];y=g.base[1]+off[1];sc=sc0;
+      }
+      c.x=x;c.y=y;
+      c.el.style.transform=`translate(${x.toFixed(3)}px,${y.toFixed(3)}px) scale(${sc})`;
+    });
+  });
+}
+
+/* ---------- rendering ---------- */
+function esc(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function say(h){$('#msg').innerHTML=h}
+let toastT;
+function announce(t){toast(t);if(S&&S.net&&NET.host)send({k:'toast',t})}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),1800)}
+function human(){return !!S&&S.phase!=='over'&&mine(S.turn)}
+function fixSel(){
+  if(S.phase!=='move')return;
+  const L=legal(S.turn);
+  if(!L.some(m=>S.vals[m.vi]===S.vals[S.sel]))S.sel=L.length?L[0].vi:0;
+}
+function render(){
+  if(!S)return;
+  const p=cur(),col=SEATCOL[p.seat];
+  document.documentElement.style.setProperty('--cur',col);
+  $('#turnName').textContent=S.phase==='over'?'Game over':(mine(S.turn)&&(S.net||/^you$/i.test(p.name))?'Your turn':p.name+(p.ai?' (CPU)':'')+'’s turn');
+  // players
+  const box=$('#players');box.style.setProperty('--n',S.P.length);
+  box.innerHTML=S.P.map((q,pi)=>{
+    const mine=S.coins.filter(c=>c.o===pi),home=mine.filter(c=>c.pos<0).length,fin=mine.filter(c=>c.pos===FIN).length;
+    const prog=mine.reduce((a,c)=>a+(c.pos+1),0)/(mine.length*(FIN+1))*100;
+    const place=S.places.indexOf(pi);
+    const medal=place>=0?['🥇','🥈','🥉','4'][place]:'';
+    const tm=S.cfg.mode==='t'?' · Team '+'AB'[q.seat%2]:'';
+    return `<div class="pc${pi===S.turn&&S.phase!=='over'?' on':''}${place>=0?' out':''}" style="--c:${SEATCOL[q.seat]}">
+      <div class="top"><span class="dot"></span><b>${esc(q.name)}</b></div>
+      <small>${who(q)}${tm} · ${home} home · ${fin}/${mine.length} in</small>
+      <div class="bar"><i style="width:${prog.toFixed(1)}%"></i></div>${medal?`<span class="medal">${medal}</span>`:''}</div>`;
+  }).join('');
+  $$('.yard').forEach(y=>y.classList.toggle('act',+y.dataset.p===S.turn&&S.phase!=='over'));
+  // values
+  fixSel();
+  const L=S.phase==='move'?legal(S.turn):[];
+  const usable=new Set(L.map(m=>S.vals[m.vi]));
+  const canPick=human()&&S.phase==='move';
+  $('#vals').innerHTML=S.vals.map((v,i)=>`<button class="chip${canPick&&i===S.sel?' sel':''}${S.phase==='move'&&!usable.has(v)?' dim':''}${S.last===i?' pop':''}" data-i="${i}" ${canPick&&usable.has(v)?'':'disabled'} aria-label="Value ${v}">${v}</button>`).join('');
+  S.last=null;
+  // throw button
+  const tb=$('#throw'),canThrow=human()&&S.phase==='throw';
+  tb.disabled=!canThrow;tb.classList.toggle('ready',canThrow);
+  tb.innerHTML=S.phase==='over'?'Done<small>முடிந்தது</small>':!mine(S.turn)?(p.ai||isAI(S.turn)?'CPU…<small>wait</small>':'Wait…<small>'+esc(p.name.slice(0,10))+'</small>'):S.phase==='busy'?'Wait…<small>காத்திரு</small>':S.phase==='move'?'Move<small>pick a coin</small>':S.vals.length?'Again<small>மீண்டும்</small>':'Throw<small>வீசு</small>';
+  // coins + ghosts
+  gGhost.innerHTML='';
+  const sv=S.vals[S.sel];
+  S.coins.forEach((c,i)=>{
+    const can=canPick&&S.vals.some(v=>target(c,v,S.turn)!==null);
+    c.el.classList.toggle('can',can);
+    c.el.querySelector('.halo').style.stroke=can&&target(c,sv,S.turn)!==null?'#fff3b0':'rgba(255,243,176,.4)';
+  });
+  if(canPick){
+    const seen=new Set();
+    S.coins.forEach((c,i)=>{
+      const t=target(c,sv,S.turn);if(t===null)return;
+      const id=c.o+':'+c.pos;if(seen.has(id))return;seen.add(id);
+      const [x,y]=t===FIN?rot(R[FIN],seatOf(c.o)):ptOf(c.o,t);
+      el('circle',{cx:x,cy:y,r:t>=LANE&&t<FIN?.3:.44,class:'ghost',stroke:SEATCOL[seatOf(c.o)]},gGhost);
+    });
+  }
+  layout();
+  if(S.net&&NET.host)send({k:'state',s:snap()});
+}
+function settle(fresh){
+  if(S.phase!=='over')S.phase=S.phase==='busy'?'throw':S.phase;
+  render();save();
+  if(!fresh||S.phase!=='over')drive();
+}
+function save(){
+  if(!S||(S.net&&!NET.host))return;
+  if(S.phase==='over'){store.del('dhayam.game');return}
+  store.set('dhayam.game',{cfg:S.cfg,P:S.P,coins:S.coins.map(c=>({o:c.o,pos:c.pos})),turn:S.turn,vals:S.vals,sel:S.sel,phase:S.phase,cut:S.cut,places:S.places,gid:S.gid,net:S.net||null,lobby:S.net?NET.lobby:null});
+}
+function restore(){
+  const g=store.get('dhayam.game',null);if(!g||!g.P)return false;
+  S=Object.assign({last:null},g);
+  if(S.phase==='busy'){S.vals=[];S.sel=0;nextPlayer();S.phase='throw'}
+  start();
+  if(S.phase==='move'&&!legal(S.turn).length)endTurn(400);
+  say(`Welcome back. <b>${esc(cur().name)}</b> to play.`);
+  if(S.net){Object.assign(NET,{on:true,host:true,room:S.net,lobby:g.lobby||null,since:Date.now()});netBadge();connect({t:'join',room:S.net},true)}
+  return true;
+}
+
+/* ---------- turn flow ---------- */
+function drive(){
+  clearTimeout(aiT);
+  if(!S||S.phase==='over'||S.phase==='busy'||document.querySelector('.modal.show'))return;
+  if(S.net&&!NET.host)return;
+  if(isAI(S.turn)){
+    if(S.phase==='throw')aiT=setTimeout(throwDice,reduced?300:700);
+    else if(S.phase==='move')aiT=setTimeout(()=>{const m=bestMove();if(m)doMove(m.ci,m.vi)},reduced?250:650);
+  }else if(S.phase==='move'&&S.cfg.auto&&legal(S.turn).length===1){
+    const L=legal(S.turn);
+    aiT=setTimeout(()=>doMove(L[0].ci,L[0].vi),550);
+  }else{
+    const w=offlineWait(S.turn);
+    if(w>0)aiT=setTimeout(drive,w+100);
+  }
+}
+function nextPlayer(){
+  const n=S.P.length;let t=S.turn;
+  for(let i=0;i<n;i++){t=(t+1)%n;if(!S.places.includes(t))break}
+  S.turn=t;
+}
+function endTurn(delay){
+  S.phase='busy';render();
+  clearTimeout(busyT);
+  busyT=setTimeout(()=>{
+    S.vals=[];S.sel=0;nextPlayer();S.phase='throw';
+    say(`<b>${esc(cur().name)}</b>, your throw.`);
+    settle();
+  },delay);
+}
+
+/* dice */
+const bars=$$('.bar3'),hops=$$('.hop'),shadows=$$('.sh'),angle=[0,0];
+bars.forEach(b=>{for(let n=0;n<4;n++){const f=document.createElement('div');f.className='f';f.innerHTML='<i></i>'.repeat(n);f.style.transform=`rotateX(${n*90}deg) translateZ(20px)`;b.append(f)}});
+function rollAnim(r){
+  const stage=$('#stage');stage.classList.remove('big');$('#result').classList.remove('show');
+  bars.forEach((b,i)=>{
+    const n=r[i],from=angle[i],to=Math.ceil(from/360)*360+1440-n*90,side=i?-1:1,tilt=Math.random()*14-7;angle[i]=to;
+    b.style.transform=`rotateX(${to}deg)`;hops[i].style.transform=`rotate(${tilt}deg)`;
+    if(!reduced){
+      const o={duration:1000,fill:'backwards'},K=(y,x,z,off,ease)=>({transform:`translate(${x}px,${y}px) rotate(${z}deg)`,offset:off,easing:ease||'ease-out'}),Rr=360*side;
+      hops[i].animate([K(120,-60*side,-30*side,0),K(-70-i*20,20*side,220*side,.26,'ease-in'),K(0,6*side,Rr+tilt*2,.5),K(-20,4*side,Rr-tilt,.535,'ease-in'),K(0,3*side,Rr+tilt*1.8,.57),K(-24,2*side,Rr-tilt,.645,'ease-in'),K(0,1*side,Rr+tilt*1.4,.72),K(-10,0,Rr,.755,'ease-in'),K(0,0,Rr-tilt*.4,.79),K(-6,0,Rr+tilt,.815,'ease-in'),K(0,0,Rr+tilt,.84),K(0,0,Rr+tilt,1)],o);
+      b.animate([{transform:`rotateX(${from}deg)`,offset:0},{transform:`rotateX(${to-110}deg)`,offset:.5},{transform:`rotateX(${to+24}deg)`,offset:.72},{transform:`rotateX(${to-10}deg)`,offset:.84},{transform:`rotateX(${to}deg)`,offset:1}],o);
+      shadows[i].animate([{opacity:.2,transform:'scale(.7)'},{opacity:.1,transform:'scale(.5)',offset:.26},{opacity:.45,transform:'scale(1.05)',offset:.5},{opacity:.3,transform:'scale(.85)',offset:.645},{opacity:.42,transform:'scale(1)',offset:.72},{opacity:.4,transform:'scale(1)',offset:1}],o);
+    }
+  });
+  rattle();
+  if(soundOn&&navigator.vibrate&&!reduced)setTimeout(()=>{try{navigator.vibrate(35)}catch(e){}},500);
+  const v=(r[0]+r[1])||12;
+  setTimeout(()=>{$('#result').textContent=v;$('#result').classList.add('show');if(v>=5&&!reduced)stage.classList.add('big')},reduced?150:1050);
+}
+async function throwDice(){
+  if(!S||S.phase!=='throw')return;
+  if(S.net&&!NET.host){send({k:'act',a:'throw'});S.phase='busy';render();return}
+  S.phase='busy';render();
+  await unlockAudio();
+  const r=[0,1].map(()=>Math.floor(Math.random()*4));
+  if(S.net)send({k:'dice',r});
+  rollAnim(r);
+  await wait(reduced?150:1050);
+  const v=(r[0]+r[1])||12,again=[1,5,6,12].includes(v),p=cur();
+  S.vals.push(v);S.last=S.vals.length-1;
+  if(again){
+    S.phase='throw';
+    say(`<b>${v}!</b> ${v===12?'Two empty faces. ':''}Throw again.`);
+  }else if(legal(S.turn).length){
+    S.phase='move';fixSel();
+    say(isAI(S.turn)?`${esc(p.name)} is moving…`:`Values: <b>${S.vals.join(', ')}</b>. Tap a glowing coin.`);
+  }else{
+    say(`${S.vals.join(', ')}: ${S.coins.some(c=>c.o===S.turn&&c.pos>=0&&c.pos<FIN)?'no coin can move':'you need a 1 to bring a coin out'}.`);
+    render();save();endTurn(1500);return;
+  }
+  settle();
+}
+
+/* moves */
+async function doMove(ci,vi){
+  if(!S||S.phase!=='move')return;
+  if(S.net&&!NET.host){send({k:'act',a:'move',ci,vi});S.phase='busy';render();return}
+  const pi=S.turn,c=S.coins[ci],v=S.vals[vi],t=target(c,v,pi);if(t===null)return;
+  clearTimeout(aiT);
+  S.phase='busy';S.vals.splice(vi,1);S.sel=0;
+  render();
+  gCoins.appendChild(c.el);
+  const from=c.pos,step=reduced?0:(v>=12?110:150);
+  if(from<0){c.pos=0;c.el.classList.add('slow');layout();sfx.open();await wait(reduced?0:480);c.el.classList.remove('slow')}
+  else for(let s=from+1;s<=t;s++){c.pos=s;layout();sfx.step();await wait(step)}
+  let cutN=0;
+  if(t<LANE){
+    const k=key(ptOf(c.o,t));
+    if(!SAFE.has(k))enemiesAt(team(c.o),k).forEach(o=>{o.pos=-1;o.el.classList.add('slow');cutN++});
+  }
+  if(cutN){
+    S.cut[team(c.o)]=true;
+    const b=el('circle',{cx:c.x,cy:c.y,r:.5,class:'boom'},gFx);setTimeout(()=>b.remove(),700);
+    layout();sfx.cut();try{navigator.vibrate&&soundOn&&navigator.vibrate([30,40,60])}catch(e){}
+    announce(`${cur().name} cut ${cutN>1?cutN+' coins':'a coin'}!`);
+    await wait(reduced?0:560);
+    S.coins.forEach(o=>o.el.classList.remove('slow'));
+  }
+  if(t===FIN){sfx.finish();announce(`${S.P[c.o].name}: a coin reached Home!`)}
+  // finishing
+  if(S.cfg.mode==='t'){
+    const tm=team(pi);
+    if(teamDone(tm)){S.places=S.P.map((_,i)=>i).filter(i=>team(i)===tm).concat(S.P.map((_,i)=>i).filter(i=>team(i)!==tm));return gameOver()}
+  }else if(allDone(pi)&&!S.places.includes(pi)){
+    S.places.push(pi);
+    const left=S.P.map((_,i)=>i).filter(i=>!S.places.includes(i));
+    if(left.length<=1){S.places.push(...left);return gameOver()}
+    announce(`${cur().name} finishes in place ${S.places.length}!`);sfx.win();
+    say(`<b>${esc(cur().name)}</b> has brought every coin home.`);
+    return endTurn(1400);
+  }
+  if(cutN){S.phase='throw';say(`<b>Cut!</b> Throw again.`);return settle()}
+  if(legal(pi).length){S.phase='move';fixSel();say(isAI(pi)?`${esc(cur().name)} is moving…`:`Values left: <b>${S.vals.join(', ')}</b>.`);return settle()}
+  if(S.vals.length)say(`No move for ${S.vals.join(', ')}.`);
+  render();save();
+  endTurn(S.vals.length?1200:500);
+}
+function gameOver(){
+  S.phase='over';render();save();clearTimeout(aiT);
+  showWin();
+}
+function showWin(){
+  sfx.win();confetti();
+  const guest=!!S.net&&!NET.host;
+  $('#wAgain').hidden=guest;
+  $('#wSetup').textContent=guest?'Leave room':S.net?'Room & seats':'New setup';
+  const tm=S.cfg.mode==='t';
+  const w=S.P[S.places[0]];
+  $('#winTitle').textContent=tm?`Team ${'AB'[w.seat%2]} wins!`:`${w.name} wins!`;
+  $('#winList').innerHTML=tm?`<p>${S.places.filter(i=>team(i)===team(S.places[0])).map(i=>esc(S.P[i].name)).join(' &amp; ')} brought every coin home.</p>`:
+    S.places.map((pi,i)=>`<div class="rank"><span>${['🥇','🥈','🥉','4th'][i]}</span><span style="color:${SEATCOL[S.P[pi].seat]}">●</span>${esc(S.P[pi].name)}</div>`).join('');
+  setTimeout(()=>{if(S.phase==='over')openModal('#mWin')},reduced?0:900);
+}
+
+/* ---------- computer player ---------- */
+function threat(t,pt){ // chance-weighted count of enemy coins that could land on point pt
+  const k=key(pt);if(SAFE.has(k))return 0;
+  let r=0;
+  S.coins.forEach(o=>{
+    if(team(o.o)===t||o.pos<0||o.pos>=LANE)return;
+    for(let d=1;d<=24;d++){const j=o.pos+d;if(j>=LANE)break;if(key(ptOf(o.o,j))===k){r+=d<=6||d===12?.35:d<=12?.15:.05;break}}
+  });
+  return r;
+}
+function bestMove(){
+  const pi=S.turn,L=legal(pi);if(!L.length)return null;
+  let best=null,bs=-1e9;
+  L.forEach(m=>{
+    const c=S.coins[m.ci],t=m.t,tm=team(c.o);let s=Math.random()*2;
+    if(c.pos<0)s+=45;
+    if(t===FIN)s+=70;else if(t>=LANE)s+=c.pos<LANE?40:10;
+    if(t<LANE){
+      const pt=ptOf(c.o,t),k=key(pt);
+      if(!SAFE.has(k)){const v=enemiesAt(tm,k);if(v.length)s+=90+v.reduce((a,o)=>a+o.pos,0)*.6}
+      else s+=14;
+      s-=threat(tm,pt)*55;
+    }
+    if(c.pos>=0&&c.pos<LANE){
+      const here=ptOf(c.o,c.pos);s+=threat(tm,here)*45*(1+c.pos/60);
+      if(SAFE.has(key(here)))s-=6;
+    }
+    s+=m.v*.6+(c.pos>=0?c.pos*.05:0);
+    if(c.o!==pi)s+=5;
+    if(s>bs){bs=s;best=m}
+  });
+  return best;
+}
+
+/* ---------- input ---------- */
+function svgPoint(e){const p=board.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(board.getScreenCTM().inverse())}
+board.addEventListener('click',e=>{
+  if(!human()||S.phase!=='move')return;
+  const q=svgPoint(e),sv=S.vals[S.sel];
+  let best=null,bd=.75;
+  S.coins.forEach((c,ci)=>{
+    if(!S.vals.some(v=>target(c,v,S.turn)!==null))return;
+    const d=Math.hypot(c.x-q.x,c.y-q.y);if(d<bd){bd=d;best={ci}}
+    const t=target(c,sv,S.turn);
+    if(t!==null){const[x,y]=t===FIN?rot(R[FIN],seatOf(c.o)):ptOf(c.o,t);const d2=Math.hypot(x-q.x,y-q.y);if(d2<bd*.9){bd=d2;best={ci,ghost:true}}}
+  });
+  if(!best){toast(S.coins.some(c=>Math.hypot(c.x-q.x,c.y-q.y)<.5)?'That coin cannot move with these values':'Tap a glowing coin');return}
+  tapCoin(best.ci);
+});
+function tapCoin(ci){
+  const c=S.coins[ci];
+  if(target(c,S.vals[S.sel],S.turn)!==null)return doMove(ci,S.sel);
+  const opts=[];S.vals.forEach((v,vi)=>{if(target(c,v,S.turn)!==null&&!opts.some(o=>S.vals[o]===v))opts.push(vi)});
+  if(opts.length===1)return doMove(ci,opts[0]);
+  if(opts.length){S.sel=opts[0];render();toast(`Pick a value for that coin: ${opts.map(o=>S.vals[o]).join(' or ')}`)}
+}
+$('#vals').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b||b.disabled)return;S.sel=+b.dataset.i;sfx.tap();render()});
+$('#throw').onclick=()=>{if(human()&&S.phase==='throw')throwDice()};
+$('#stage').onclick=()=>{if(human()&&S.phase==='throw')throwDice()};
+document.addEventListener('keydown',e=>{
+  if(document.querySelector('.modal.show')){if(e.key==='Escape'&&S&&!$('#mSetup').classList.contains('show'))closeModals();return}
+  if(!S||!human())return;
+  if((e.key===' '||e.key==='Enter')&&S.phase==='throw'&&e.target.tagName!=='BUTTON'){e.preventDefault();throwDice()}
+  else if(/^[1-9]$/.test(e.key)&&S.phase==='move'){const i=+e.key-1;if(i<S.vals.length&&legal(S.turn).some(m=>S.vals[m.vi]===S.vals[i])){S.sel=i;render()}}
+});
+
+/* ---------- modals ---------- */
+function openModal(id){$$('.modal').forEach(m=>m.classList.remove('show'));$(id).classList.add('show');clearTimeout(aiT);const f=$(id).querySelector('.btn.pri');f&&f.focus({preventScroll:true})}
+function closeModals(){$$('.modal').forEach(m=>m.classList.remove('show'));if(S&&S.phase!=='busy')drive()}
+$$('[data-close]').forEach(b=>b.onclick=closeModals);
+$('#mRules').addEventListener('click',e=>{if(e.target.id==='mRules')closeModals()});
+$('#bRules').onclick=()=>openModal('#mRules');
+$('#bNew').onclick=()=>NET.on?openLobby():openSetup();
+$('#bNet').onclick=()=>openLobby();
+$('#wAgain').onclick=()=>newGame();
+$('#wSetup').onclick=()=>!NET.on?openSetup():NET.host?openLobby():(leaveRoom(),openSetup());
+function openSetup(){renderSetup();openModal('#mSetup');$('#sResume').hidden=!(S&&S.phase!=='over')}
+$('#sResume').onclick=closeModals;
+$('#sStart').onclick=()=>{store.set('dhayam.setup',setup);if(NET.on)leaveRoom();newGame()};
+$('#sOnline').onclick=()=>openOnline();
+function renderSetup(){
+  $$('#sMode button').forEach(b=>b.classList.toggle('on',b.dataset.v===setup.mode));
+  $$('#sCoins button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+setup.coins));
+  $('#sCut').checked=!!setup.cut;$('#sAuto').checked=!!setup.auto;
+  const seats=setup.mode==='2'?[0,2]:[0,1,2,3];
+  $('#sPlayers').innerHTML=seats.map(s=>`<div class="prow"><span class="dot" style="background:${SEATCOL[s]}"></span>
+    <input value="${esc(setup.names[s]||'')}" data-s="${s}" maxlength="16" aria-label="Name of player ${s+1}" placeholder="Player ${s+1}">
+    ${setup.mode==='t'?`<span class="tag">Team ${'AB'[s%2]}</span>`:''}
+    <button class="tog${setup.ai[s]?' cpu':''}" data-s="${s}">${setup.ai[s]?'🤖 CPU':'🙂 Human'}</button></div>`).join('');
+}
+$('#sMode').onclick=e=>{const b=e.target.closest('button');if(b){setup.mode=b.dataset.v;renderSetup()}};
+$('#sCoins').onclick=e=>{const b=e.target.closest('button');if(b){setup.coins=+b.dataset.v;renderSetup()}};
+$('#sCut').onchange=e=>setup.cut=e.target.checked;
+$('#sAuto').onchange=e=>setup.auto=e.target.checked;
+$('#sPlayers').addEventListener('input',e=>{if(e.target.dataset.s)setup.names[+e.target.dataset.s]=e.target.value});
+$('#sPlayers').addEventListener('click',e=>{const b=e.target.closest('.tog');if(!b)return;const s=+b.dataset.s;setup.ai[s]=!setup.ai[s];renderSetup()});
+
+/* ---------- header toggles ---------- */
+function applyTheme(t){if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
+  const dark=getComputedStyle(document.documentElement).colorScheme.includes('dark');$('meta[name=theme-color]').content=dark?'#1b110d':'#f4e9d7'}
+applyTheme(store.get('dhayam.theme',matchMedia('(prefers-color-scheme: light)').matches?'light':null));
+$('#bTheme').onclick=()=>{const t=document.documentElement.dataset.theme==='light'?'dark':'light';store.set('dhayam.theme',t);applyTheme(t)};
+function soundIcon(){$('#bSound').classList.toggle('off',!soundOn);$('#bSound .w').style.display=soundOn?'':'none';$('#bSound').setAttribute('aria-label',soundOn?'Sound on':'Sound off')}
+$('#bSound').onclick=()=>{soundOn=!soundOn;store.set('dhayam.sound',soundOn);soundIcon();if(soundOn)unlockAudio()};
+soundIcon();
+
+/* ---------- sound ---------- */
+const REC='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qqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
+let ac,clip;
+async function unlockAudio(){
+  if(!soundOn)return;
+  try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')await ac.resume();
+    if(!clip)clip=await ac.decodeAudioData(Uint8Array.from(atob(REC),c=>c.charCodeAt(0)).buffer)}catch(e){}
+}
+document.addEventListener('pointerdown',unlockAudio,{once:true});
+function rattle(){if(!soundOn||!clip||!ac||ac.state!=='running')return;const s=ac.createBufferSource(),g=ac.createGain();s.buffer=clip;g.gain.value=1.4;s.connect(g).connect(ac.destination);s.start(ac.currentTime+(reduced?0:Math.max(0,.47-(ac.outputLatency||0))))}
+function tone(f,d,type,g,when,f2){
+  if(!soundOn||!ac||ac.state!=='running')return;
+  const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+(when||0);
+  o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  v.gain.setValueAtTime(g||.1,t);v.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d+.03);
+}
+const sfx={
+  step:()=>tone(560+Math.random()*90,.05,'triangle',.06),
+  tap:()=>tone(720,.04,'sine',.05),
+  open:()=>{tone(392,.12,'triangle',.12);tone(587,.2,'triangle',.12,.1)},
+  cut:()=>{tone(210,.32,'sawtooth',.12,0,55);tone(95,.4,'sine',.28,0,40)},
+  finish:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.25,'triangle',.11,i*.08)),
+  win:()=>[523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,.32,'triangle',.12,i*.12)),
+};
+
+/* ---------- confetti ---------- */
+function confetti(){
+  if(reduced)return;
+  const cv=$('#confetti'),x=cv.getContext('2d'),W=cv.width=innerWidth*devicePixelRatio,H=cv.height=innerHeight*devicePixelRatio;
+  const P=Array.from({length:160},()=>({x:Math.random()*W,y:-Math.random()*H*.5,vx:(Math.random()-.5)*4,vy:2+Math.random()*4,r:Math.random()*6.28,vr:(Math.random()-.5)*.3,c:SEATCOL[Math.random()*4|0],s:(5+Math.random()*7)*devicePixelRatio}));
+  const t0=performance.now();
+  (function f(t){x.clearRect(0,0,W,H);
+    P.forEach(p=>{p.x+=p.vx;p.y+=p.vy*devicePixelRatio;p.vy+=.05;p.r+=p.vr;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore()});
+    if(t-t0<4200)requestAnimationFrame(f);else x.clearRect(0,0,W,H)})(t0);
+}
+
+/* ---------- sizing ---------- */
+function fitDice(){
+  const a=$('aside'),gap=parseFloat(getComputedStyle(a).rowGap)||8;
+  const others=[...a.children].filter(x=>!x.classList.contains('stagebox')).reduce((t,x)=>t+x.offsetHeight,0)+(a.children.length-1)*gap;
+  const s=Math.max(.5,Math.min(1,a.clientWidth/300,(a.clientHeight-others)/150));
+  document.documentElement.style.setProperty('--ds',s.toFixed(3));
+}
+addEventListener('resize',fitDice);fitDice();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+
+/* ---------- online play ----------
+   One device (the host) runs the game and sends the state to the others.
+   Guests send their throws and moves to the host through the relay server (Dhayam.Server). */
+const DEFAULT_SERVER=''; // your hosted server address, e.g. 'https://dhayam.example.com'
+const GRACE=25000, CPUNAMES=['Kavin','Nila','Arun','Meena'];
+const SAME=/^https?:$/.test(location.protocol);
+const myId=store.get('dhayam.cid',null)||(()=>{const id='p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);store.set('dhayam.cid',id);return id})();
+const NET={on:false,host:false,ws:null,room:null,hostOn:false,peers:{},names:{},lobby:null,retry:0,since:0,want:null,silent:false};
+let myName=store.get('dhayam.name','');
+
+function mine(pi){const p=S.P[pi];return !p.ai&&(!S.net||p.cid===myId)}
+function peerOn(cid){return cid===myId||!!(NET.peers[cid]&&NET.peers[cid].on)}
+// host only: ms left before an absent friend's turn is played by the computer (-1: play now, 0: not absent)
+function offlineWait(pi){
+  const p=S.P[pi];if(!S.net||!NET.host||p.ai||p.cid===myId||peerOn(p.cid))return 0;
+  const since=NET.peers[p.cid]?NET.peers[p.cid].t:NET.since;
+  return Math.max(0,GRACE-(Date.now()-since))||-1;
+}
+function isAI(pi){return S.P[pi].ai||offlineWait(pi)<0}
+function who(q){
+  if(q.ai)return 'CPU';if(!S.net)return 'Human';if(q.cid===myId)return 'You';
+  const st=NET.lobby&&NET.lobby.seats[q.seat];
+  return (NET.host?peerOn(q.cid):!(st&&st.cid===q.cid&&st.on===false))?'Online':'Offline';
+}
+function snap(){return{gid:S.gid,cfg:S.cfg,P:S.P,coins:S.coins.map(c=>({o:c.o,pos:c.pos})),turn:S.turn,vals:S.vals,phase:S.phase,cut:S.cut,places:S.places,msg:$('#msg').innerHTML}}
+
+/* connection */
+function serverBase(){
+  let u=SAME?location.origin:(store.get('dhayam.server','')||DEFAULT_SERVER);
+  u=String(u).trim().replace(/\/+$/,'');
+  if(u&&!/^[a-z]+:\/\//i.test(u))u='http://'+u;
+  return u;
+}
+function send(m,to){if(NET.ws&&NET.ws.readyState===1)NET.ws.send(JSON.stringify({t:'to',to,m}))}
+function connect(want,silent){
+  NET.want=want;NET.silent=!!silent;
+  const base=serverBase();if(!base){onlineErr('Enter the server address.');return}
+  if(NET.ws){const o=NET.ws;NET.ws=null;try{o.close()}catch(e){}}
+  let ws;try{ws=new WebSocket(base.replace(/^http/i,'ws')+'/ws')}catch(e){onlineErr('That server address is not valid.');return}
+  NET.ws=ws;netBadge();
+  if(!silent)$('#oErr').textContent=want.t==='create'?'Creating room…':'Joining…';
+  ws.onopen=()=>{NET.retry=0;ws.send(JSON.stringify(Object.assign({id:myId},NET.want)));netBadge()};
+  ws.onmessage=e=>{if(NET.ws!==ws)return;let m;try{m=JSON.parse(e.data)}catch(x){return}onNet(m)};
+  ws.onclose=()=>{
+    if(NET.ws!==ws)return;NET.ws=null;netBadge();
+    if(NET.on&&NET.room){const d=Math.min(10000,700*2**NET.retry++);setTimeout(()=>{if(NET.on&&!NET.ws)connect({t:'join',room:NET.room},true)},d)}
+    else if(!NET.silent)onlineErr('Could not reach the server. Check the address and that the server is running.');
+  };
+}
+function netBadge(){
+  const b=$('#bNet');b.hidden=!NET.on;if(!NET.on)return;
+  b.querySelector('span').textContent=NET.room||'…';
+  b.classList.toggle('wait',!NET.ws||NET.ws.readyState!==1||(!NET.host&&!NET.hostOn));
+}
+function onNet(m){
+  if(m.t==='error'){
+    if(NET.on&&NET.room&&/No room/i.test(m.e||''))return roomGone();
+    onlineErr(m.e||'Something went wrong.');
+    if(!NET.on){const o=NET.ws;NET.ws=null;try{o&&o.close()}catch(e){}}
+    return;
+  }
+  if(m.t==='created'||m.t==='joined'){
+    const fresh=NET.room!==m.room;
+    NET.on=true;NET.room=m.room;NET.host=m.host===myId;NET.hostOn=NET.host||!!m.hostOn;
+    if(NET.host&&fresh)NET.since=Date.now();
+    if(NET.host&&Array.isArray(m.peers))m.peers.forEach(id=>{NET.peers[String(id)]={on:true,t:Date.now()}});
+    store.set('dhayam.net',{room:m.room,host:NET.host});
+    netBadge();onlineErr('');
+    if(NET.host){
+      if(!NET.lobby)NET.lobby=newLobby();
+      if(S&&S.net===m.room){render();sendLobby()}else openLobby();
+    }else{
+      send({k:'hello',name:myName||'Friend'});
+      if(!S||S.net!==m.room)openLobby();
+    }
+    return;
+  }
+  if(m.t==='host'){NET.hostOn=!!m.on;netBadge();if(m.on)send({k:'hello',name:myName||'Friend'});toast(m.on?'The host is back':'The host lost connection. Waiting…');return}
+  if(m.t==='peer'&&NET.host){
+    NET.peers[m.id]={on:!!m.on,t:Date.now()};
+    const st=seatOfCid(m.id);
+    if(st){st.on=!!m.on;if(S&&S.net)toast(`${st.name} ${m.on?'is back':'lost connection'}`)}
+    if(m.on&&S&&S.net)send({k:'state',s:snap()},m.id);
+    sendLobby();renderLobby();
+    if(S&&S.net){render();if(S.phase!=='busy')drive()}
+    return;
+  }
+  if(m.t==='msg'&&m.m&&typeof m.m==='object'){if(NET.host)fromGuest(String(m.from),m.m);else fromHost(m.m)}
+}
+function leaveRoom(){
+  if(NET.on)send(NET.host?{k:'bye'}:{k:'leave'});
+  const ws=NET.ws,wasHost=NET.host;
+  Object.assign(NET,{on:false,host:false,ws:null,room:null,lobby:null,peers:{},names:{},hostOn:false});
+  setTimeout(()=>{try{ws&&ws.close()}catch(e){}},200);
+  store.del('dhayam.net');netBadge();
+  if(S&&S.net){
+    if(wasHost){goOffline();}
+    else{S=null;board.innerHTML='';$('#players').innerHTML='';$('#vals').innerHTML='';say('')}
+  }
+}
+function goOffline(){ // the host keeps playing; friends' seats are taken over by the computer
+  S.P.forEach(p=>{if(p.cid&&p.cid!==myId)p.ai=true;delete p.cid});
+  S.net=null;buildBoard();buildCoins();save();render();if(S.phase!=='busy')drive();
+}
+function roomGone(){
+  const wasHost=NET.host;
+  leaveRoom();
+  if(wasHost){toast('The online room has closed. Friends are now played by the computer.')}
+  else{toast('That room no longer exists.');openSetup()}
+}
+
+/* lobby (kept by the host) */
+const lobbySeats=mode=>mode==='2'?[0,2]:[0,1,2,3];
+function newLobby(){
+  const L={mode:setup.mode,coins:+setup.coins,cut:!!setup.cut,auto:!!setup.auto,seats:{},started:false};
+  lobbySeats(L.mode).forEach((s,i)=>L.seats[s]=i===0?{cid:myId,name:myName||'Host',on:true}:{cid:null,cpu:false});
+  return L;
+}
+function seatOfCid(cid){const L=NET.lobby;if(!L)return null;for(const s in L.seats)if(L.seats[s].cid===cid)return L.seats[s];return null}
+function setLobbyMode(mode){
+  const L=NET.lobby,people=Object.values(L.seats).filter(x=>x.cid).sort((a,b)=>(b.cid===myId)-(a.cid===myId));
+  L.mode=mode;L.seats={};
+  const order=lobbySeats(mode);order.forEach(s=>L.seats[s]={cid:null,cpu:false});
+  people.forEach(p=>{const s=order.find(s=>!L.seats[s].cid);if(s!==undefined)L.seats[s]=p});
+}
+function sendLobby(to){if(NET.host&&NET.lobby)send({k:'lobby',lobby:NET.lobby},to)}
+function fromGuest(from,m){
+  const L=NET.lobby;
+  if(m.k==='hello'){
+    const name=String(m.name||'').replace(/\s+/g,' ').trim().slice(0,16)||'Friend';
+    NET.names[from]=name;NET.peers[from]={on:true,t:Date.now()};
+    const st=seatOfCid(from);
+    if(st){st.name=name;st.on=true}
+    else if(L&&!L.started){
+      const seats=lobbySeats(L.mode),s=seats.find(s=>!L.seats[s].cid&&!L.seats[s].cpu)??seats.find(s=>!L.seats[s].cid);
+      if(s!==undefined)L.seats[s]={cid:from,name,on:true};
+      toast(`${name} joined`);
+    }
+    if(S&&S.net){const p=S.P.find(p=>p.cid===from);if(p)p.name=name;render()}
+    sendLobby();renderLobby();return;
+  }
+  if(m.k==='seat'&&L&&!L.started){
+    const s=+m.seat;if(!L.seats[s]||L.seats[s].cid)return;
+    for(const k in L.seats)if(L.seats[k].cid===from)L.seats[k]={cid:null,cpu:false};
+    L.seats[s]={cid:from,name:NET.names[from]||'Friend',on:true};
+    sendLobby();renderLobby();return;
+  }
+  if(m.k==='leave'){
+    NET.peers[from]={on:false,t:0};
+    if(L)for(const k in L.seats)if(L.seats[k].cid===from){if(L.started)L.seats[k].on=false;else L.seats[k]={cid:null,cpu:false}}
+    sendLobby();renderLobby();
+    if(S&&S.net){render();if(S.phase!=='busy')drive()}
+    return;
+  }
+  if(m.k==='act'&&S&&S.net){
+    const p=cur(),resync=()=>send({k:'state',s:snap()},from);
+    if(p.ai||p.cid!==from)return resync();
+    if(m.a==='throw'&&S.phase==='throw')throwDice();
+    else if(m.a==='move'&&S.phase==='move'&&Number.isInteger(m.ci)&&Number.isInteger(m.vi)&&S.coins[m.ci]&&m.vi>=0&&m.vi<S.vals.length&&target(S.coins[m.ci],S.vals[m.vi],S.turn)!==null)doMove(m.ci,m.vi);
+    else resync();
+  }
+}
+
+/* guest side */
+let Q=Promise.resolve();
+function fromHost(m){
+  if(m.k==='lobby'&&m.lobby&&typeof m.lobby==='object'){NET.lobby=m.lobby;renderLobby();return}
+  if(m.k==='state'&&m.s){Q=Q.then(()=>applyState(clean(m.s))).catch(e=>console.error(e));return}
+  if(m.k==='dice'&&Array.isArray(m.r)){Q=Q.then(()=>{unlockAudio();rollAnim([0,1].map(i=>Math.max(0,Math.min(3,m.r[i]|0))))});return}
+  if(m.k==='toast')return toast(String(m.t||'').slice(0,80));
+  if(m.k==='bye'){leaveRoom();toast('The host closed the room.');openSetup()}
+}
+function clean(s){ // the state comes from another device: keep only well-formed values
+  const n=v=>Number.isFinite(+v)?+v:0,cfg=s.cfg||{},cut=s.cut||{};
+  const P=(Array.isArray(s.P)?s.P:[]).slice(0,4).map(p=>({seat:n(p.seat)&3,name:String(p.name||'').slice(0,16),ai:!!p.ai,cid:p.cid?String(p.cid):null}));
+  if(!P.length)throw new Error('bad state');
+  return{gid:n(s.gid),cfg:{mode:['2','4','t'].includes(cfg.mode)?cfg.mode:'2',coins:n(cfg.coins),cut:!!cfg.cut,auto:!!cfg.auto},P,
+    coins:(Array.isArray(s.coins)?s.coins:[]).slice(0,24).map(c=>({o:Math.min(P.length-1,Math.max(0,n(c.o))),pos:Math.max(-1,Math.min(FIN,Math.round(n(c.pos))))})),
+    turn:Math.min(P.length-1,Math.max(0,n(s.turn))),vals:(Array.isArray(s.vals)?s.vals:[]).slice(0,40).map(n),
+    phase:['throw','move','busy','over'].includes(s.phase)?s.phase:'busy',
+    cut:{0:!!cut[0],1:!!cut[1],2:!!cut[2],3:!!cut[3]},places:(Array.isArray(s.places)?s.places:[]).slice(0,4).map(n),
+    msg:String(s.msg||'').replace(/<(?!\/?b>)[^>]*>/g,'')};
+}
+async function applyState(s){
+  if(!NET.on||NET.host)return;
+  if(!S||S.gid!==s.gid||S.coins.length!==s.coins.length){
+    S=Object.assign({sel:0,last:null,net:NET.room},s);
+    buildBoard();buildCoins();closeModals();say(s.msg);render();requestAnimationFrame(fitDice);
+    if(s.phase==='over')showWin();
+    return;
+  }
+  const old=S.coins.map(c=>c.pos),wasOver=S.phase==='over',wasMine=mine(S.turn)&&S.phase==='throw',keep=S.vals[S.sel];
+  Object.assign(S,{cfg:s.cfg,P:s.P,turn:s.turn,vals:s.vals,phase:s.phase,cut:s.cut,places:s.places});
+  const k=S.vals.indexOf(keep);S.sel=k>=0?k:0;
+  render();
+  for(let ci=0;ci<s.coins.length;ci++){
+    const a=old[ci],b=s.coins[ci].pos,c=S.coins[ci];
+    if(b<=a)continue;
+    gCoins.appendChild(c.el);
+    if(a<0){c.pos=0;c.el.classList.add('slow');layout();sfx.open();await wait(reduced?0:480);c.el.classList.remove('slow')}
+    for(let p=c.pos+1;p<=b;p++){c.pos=p;layout();sfx.step();await wait(reduced?0:120)}
+    if(b===FIN)sfx.finish();
+  }
+  let sent=false;
+  s.coins.forEach((x,ci)=>{if(x.pos<old[ci]){S.coins[ci].pos=x.pos;S.coins[ci].el.classList.add('slow');sent=true}});
+  if(sent){layout();sfx.cut();await wait(reduced?0:560);S.coins.forEach(c=>c.el.classList.remove('slow'))}
+  say(s.msg);render();
+  if(!wasMine&&mine(S.turn)&&S.phase==='throw'){tone(660,.12,'sine',.1);tone(880,.16,'sine',.1,.1);try{soundOn&&navigator.vibrate&&navigator.vibrate(60)}catch(e){}}
+  if(s.phase==='over'&&!wasOver)showWin();
+}
+
+/* online screens */
+function onlineErr(t){$('#oErr').textContent=t}
+function openOnline(code){
+  $('#oName').value=myName||(setup.names[0]&&setup.names[0]!=='You'?setup.names[0]:'');
+  $('#oServerBox').hidden=SAME;
+  $('#oServer').value=store.get('dhayam.server','')||DEFAULT_SERVER;
+  $('#oCode').value=code||'';onlineErr('');
+  openModal('#mOnline');
+  if(code)$('#oName').focus();
+}
+function onlinePrep(){
+  myName=$('#oName').value.replace(/\s+/g,' ').trim().slice(0,16);
+  if(!myName){onlineErr('Enter your name first.');$('#oName').focus();return false}
+  store.set('dhayam.name',myName);
+  if(!SAME){if(!$('#oServer').value.trim()){onlineErr('Enter the server address.');$('#oServer').focus();return false}store.set('dhayam.server',$('#oServer').value.trim())}
+  unlockAudio();
+  return true;
+}
+$('#oCreate').onclick=()=>{if(!onlinePrep())return;if(NET.on)leaveRoom();NET.lobby=null;connect({t:'create'})};
+$('#oJoin').onclick=()=>{
+  if(!onlinePrep())return;
+  const code=$('#oCode').value.trim().toUpperCase();
+  if(!/^[A-Z]{4}$/.test(code)){onlineErr('Enter the 4-letter room code.');$('#oCode').focus();return}
+  if(NET.on)leaveRoom();
+  connect({t:'join',room:code});
+};
+$('#oCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('#oJoin').click()});
+$('#oBack').onclick=()=>openSetup();
+
+function openLobby(){renderLobby();openModal('#mLobby')}
+function renderLobby(){
+  if(!NET.on)return;
+  const L=NET.lobby,host=NET.host,playing=!!(S&&S.net&&S.net===NET.room&&S.phase!=='over');
+  $('#lCode').textContent=NET.room||'····';
+  $('#lHost').hidden=!host||!L;
+  $('#lStart').hidden=!host;$('#lStart').textContent=playing?'Start new game':'Start game';
+  $('#lBack').hidden=!S||!S.net;
+  $('#lWait').hidden=host||playing;
+  if(!L){$('#lInfo').textContent='';$('#lSeats').innerHTML='<p class="sub">Connecting to the host…</p>';return}
+  if(host){
+    $$('#lMode button').forEach(b=>b.classList.toggle('on',b.dataset.v===L.mode));
+    $$('#lCoins button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+L.coins));
+    $('#lCut').checked=!!L.cut;
+    $('#lInfo').textContent='Open seats are played by the computer.'+(playing?' Changes apply to the next game.':'');
+  }else{
+    $('#lInfo').textContent=`${{'2':'2 players','4':'4 players','t':'2 vs 2 teams'}[L.mode]||''} · ${+L.coins||4} coins${L.cut?' · cut before going home':''}`;
+  }
+  $('#lSeats').innerHTML=lobbySeats(L.mode).map(s=>{
+    const st=(L.seats&&L.seats[s])||{},me=st.cid===myId;
+    const name=st.cid?esc(st.name||'Friend')+(me?' (you)':''):st.cpu?'Computer':'Open seat';
+    const sub=st.cid?(st.on===false?'offline':'online'):st.cpu?'played by the computer':'waiting for a friend';
+    let btn='';
+    if(host){if(!st.cid)btn=`<button data-a="cpu" data-s="${s}">${st.cpu?'Open it':'Use CPU'}</button>`;else if(!me)btn=`<button data-a="kick" data-s="${s}">Remove</button>`}
+    else if(!st.cid&&!L.started)btn=`<button class="pri" data-a="sit" data-s="${s}">Sit here</button>`;
+    return `<div class="seat"><span class="dot" style="background:${SEATCOL[s]}"></span><div class="nm"><b>${name}</b><small>${sub}${L.mode==='t'?' · Team '+'AB'[s%2]:''}</small></div>${btn}</div>`;
+  }).join('');
+}
+$('#lSeats').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const s=+b.dataset.s,L=NET.lobby;
+  if(b.dataset.a==='sit')return send({k:'seat',seat:s});
+  if(!NET.host||!L||!L.seats[s])return;
+  if(b.dataset.a==='cpu')L.seats[s].cpu=!L.seats[s].cpu;
+  if(b.dataset.a==='kick')L.seats[s]={cid:null,cpu:false};
+  sendLobby();renderLobby();
+});
+$('#lMode').onclick=e=>{const b=e.target.closest('button');if(b&&NET.host&&NET.lobby){setLobbyMode(b.dataset.v);sendLobby();renderLobby()}};
+$('#lCoins').onclick=e=>{const b=e.target.closest('button');if(b&&NET.host&&NET.lobby){NET.lobby.coins=+b.dataset.v;sendLobby();renderLobby()}};
+$('#lCut').onchange=e=>{if(NET.lobby){NET.lobby.cut=e.target.checked;sendLobby();renderLobby()}};
+$('#lStart').onclick=()=>newOnlineGame();
+$('#lBack').onclick=closeModals;
+$('#lLeave').onclick=()=>{leaveRoom();openSetup()};
+$('#lShare').onclick=async()=>{
+  const base=serverBase(),url=/^https?:/.test(base)?`${base}/?room=${NET.room}`:'';
+  const text=`Join my Dhayam game! Room code: ${NET.room}`+(url?`\n${url}`:'');
+  try{if(navigator.share){await navigator.share({title:'Dhayam',text});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text);toast('Invite copied')}catch(e){toast('Room code: '+NET.room)}
+};
+function newOnlineGame(){
+  const L=NET.lobby;if(!L)return;
+  const P=lobbySeats(L.mode).map(s=>{const st=L.seats[s]||{};return st.cid?{seat:s,name:st.name||'Friend',ai:false,cid:st.cid}:{seat:s,name:CPUNAMES[s],ai:true}});
+  L.started=true;
+  S={cfg:{mode:L.mode,coins:+L.coins,cut:!!L.cut,auto:!!L.auto},P,
+     coins:P.flatMap((_,pi)=>Array.from({length:+L.coins},()=>({o:pi,pos:-1}))),
+     turn:0,vals:[],sel:0,phase:'throw',cut:{},places:[],last:null,gid:Date.now(),net:NET.room};
+  sendLobby();
+  say(`<b>${esc(cur().name)}</b>, throw the Dayakattai. A 1 brings a coin out.`);
+  start();
+}
+
+/* ---------- boot ---------- */
+const savedNet=store.get('dhayam.net',null),askRoom=(new URLSearchParams(location.search).get('room')||'').toUpperCase();
+if(savedNet&&savedNet.room&&!savedNet.host){
+  Object.assign(NET,{on:true,host:false,room:savedNet.room});netBadge();
+  connect({t:'join',room:savedNet.room},true);openLobby();
+}else if(!restore()){S=null;openSetup()}
+if(/^[A-Z]{4}$/.test(askRoom)&&askRoom!==NET.room)openOnline(askRoom);
+
+</script>
+</body>
+</html>
+##### END OF FILE: Dhayam/src/Dhayam.App/Resources/Raw/game.html
+
+
+=====================================================================
+ PART 6 - FULL CODE OF THE OTHER PROJECT FILES (NOT CHANGED)
+=====================================================================
+These files were not changed. They are here so this text holds every
+code file of the project. Same format as PART 5.
+
+  Dhayam app (MAUI)  : App.cs, GamePage.cs, MauiProgram.cs,
+                       Dhayam.App.csproj, Android and Windows files
+  Rules in C#        : Dhayam.Core (Dice.cs, MoveRules.cs)
+  Tests              : Dhayam.Core.Tests (RulesTests.cs)
+  Old dice page      : Dayakattai Throw.html (the original dice
+                       thrower, kept as it was)
+  .gitignore         : at the top folder, next to the Dhayam folder
+
+Not included: Dhayam_Rulebook (1).docx - it is a Word document, not
+code, and cannot be stored as text. It is unchanged.
+
+##### FILE: Dhayam/src/Dhayam.App/App.cs
+namespace Dhayam.App;
+
+public class App : Application
+{
+    protected override Window CreateWindow(IActivationState? state) => new(new GamePage()) { Title = "Dhayam" };
+}
+##### END OF FILE: Dhayam/src/Dhayam.App/App.cs
+
+##### FILE: Dhayam/src/Dhayam.App/GamePage.cs
+namespace Dhayam.App;
+
+public class GamePage : ContentPage
+{
+    private readonly WebView _view = new();
+
+    public GamePage()
+    {
+        Content = _view;
+        Loaded += async (_, _) =>
+        {
+            using var stream = await FileSystem.OpenAppPackageFileAsync("game.html");
+            using var reader = new StreamReader(stream);
+            _view.Source = new HtmlWebViewSource { Html = await reader.ReadToEndAsync() };
+        };
+    }
+}
+##### END OF FILE: Dhayam/src/Dhayam.App/GamePage.cs
+
+##### FILE: Dhayam/src/Dhayam.App/MauiProgram.cs
+namespace Dhayam.App;
+
+public static class MauiProgram
+{
+    public static MauiApp CreateMauiApp() => MauiApp.CreateBuilder().UseMauiApp<App>().Build();
+}
+##### END OF FILE: Dhayam/src/Dhayam.App/MauiProgram.cs
+
+##### FILE: Dhayam/src/Dhayam.App/Dhayam.App.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Dhayam.App</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationTitle>Dhayam</ApplicationTitle>
+    <ApplicationId>com.sanjay.dhayam</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <WindowsPackageType>None</WindowsPackageType>
+    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-android'))">24.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-windows'))">10.0.17763.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+    <ProjectReference Include="..\Dhayam.Core\Dhayam.Core.csproj" />
+  </ItemGroup>
+</Project>
+##### END OF FILE: Dhayam/src/Dhayam.App/Dhayam.App.csproj
+
+##### FILE: Dhayam/src/Dhayam.App/Platforms/Android/MainActivity.cs
+using Android.App;
+using Android.Content.PM;
+
+namespace Dhayam.App;
+
+[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true,
+    ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode)]
+public class MainActivity : MauiAppCompatActivity { }
+##### END OF FILE: Dhayam/src/Dhayam.App/Platforms/Android/MainActivity.cs
+
+##### FILE: Dhayam/src/Dhayam.App/Platforms/Android/MainApplication.cs
+using Android.App;
+using Android.Runtime;
+
+namespace Dhayam.App;
+
+[Application]
+public class MainApplication : MauiApplication
+{
+    public MainApplication(IntPtr handle, JniHandleOwnership ownership) : base(handle, ownership) { }
+    protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+}
+##### END OF FILE: Dhayam/src/Dhayam.App/Platforms/Android/MainApplication.cs
+
+##### FILE: Dhayam/src/Dhayam.App/Platforms/Windows/App.xaml
+<maui:MauiWinUIApplication
+    x:Class="Dhayam.App.WinUI.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:maui="using:Microsoft.Maui" />
+##### END OF FILE: Dhayam/src/Dhayam.App/Platforms/Windows/App.xaml
+
+##### FILE: Dhayam/src/Dhayam.App/Platforms/Windows/App.xaml.cs
+namespace Dhayam.App.WinUI;
+
+public partial class App : MauiWinUIApplication
+{
+    public App() => InitializeComponent();
+    protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+}
+##### END OF FILE: Dhayam/src/Dhayam.App/Platforms/Windows/App.xaml.cs
+
+##### FILE: Dhayam/src/Dhayam.Core/Dhayam.Core.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+</Project>
+##### END OF FILE: Dhayam/src/Dhayam.Core/Dhayam.Core.csproj
+
+##### FILE: Dhayam/src/Dhayam.Core/Dice.cs
+namespace Dhayam.Core;
+
+public static class Dice
+{
+    /// Faces are 0 (empty), 1, 2 or 3. Two empty faces count as 12.
+    public static int Value(int a, int b) => a + b == 0 ? 12 : a + b;
+    public static bool GivesExtraTurn(int value) => value is 1 or 5 or 6 or 12;
+    public static int Throw(Random r) => Value(r.Next(4), r.Next(4));
+}
+##### END OF FILE: Dhayam/src/Dhayam.Core/Dice.cs
+
+##### FILE: Dhayam/src/Dhayam.Core/MoveRules.cs
+namespace Dhayam.Core;
+
+public static class MoveRules
+{
+    public const int Home = -1;
+    /// Route index of the centre, matching the board in game.html.
+    public const int Finish = 67;
+
+    /// New position, or null when the value cannot be used on this coin.
+    public static int? Move(int position, int value)
+    {
+        if (position == Finish) return null;
+        if (position == Home) return value == 1 ? 0 : null;
+        var target = position + value;
+        return target <= Finish ? target : null;
+    }
+}
+##### END OF FILE: Dhayam/src/Dhayam.Core/MoveRules.cs
+
+##### FILE: Dhayam/tests/Dhayam.Core.Tests/Dhayam.Core.Tests.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="4.3.2" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+    <ProjectReference Include="..\..\src\Dhayam.Core\Dhayam.Core.csproj" />
+  </ItemGroup>
+</Project>
+##### END OF FILE: Dhayam/tests/Dhayam.Core.Tests/Dhayam.Core.Tests.csproj
+
+##### FILE: Dhayam/tests/Dhayam.Core.Tests/RulesTests.cs
+using Dhayam.Core;
+using NUnit.Framework;
+
+namespace Dhayam.Core.Tests;
+
+public class RulesTests
+{
+    [TestCase(0, 0, 12)]
+    [TestCase(0, 1, 1)]
+    [TestCase(3, 3, 6)]
+    public void DiceValue(int a, int b, int expected) => Assert.That(Dice.Value(a, b), Is.EqualTo(expected));
+
+    [Test]
+    public void OnlyOneOpensACoin()
+    {
+        Assert.That(MoveRules.Move(MoveRules.Home, 1), Is.EqualTo(0));
+        Assert.That(MoveRules.Move(MoveRules.Home, 5), Is.Null);
+    }
+
+    [Test]
+    public void FinishNeedsExactValue() => Assert.That(MoveRules.Move(MoveRules.Finish - 2, 3), Is.Null);
+}
+##### END OF FILE: Dhayam/tests/Dhayam.Core.Tests/RulesTests.cs
+
+##### FILE: Dhayam/Dayakattai Throw.html
+<!doctype html><html><head><meta charset="utf-8"><title>Dayakattai Throw</title>
+<meta name="claude:search" content="A Tamil Dhayam (Thaayam) dice thrower with two animated brass Dayakattai bars and throw sounds. Choose players or teams and coin count, then throw and track the values.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6efe3;--fg:#2b1d17;--ac:#7a1f2b;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1c1512;--fg:#f4e9dc;--ac:#e3a857;--on:#1c1512;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1c1512;--fg:#f4e9dc;--ac:#e3a857;--on:#1c1512}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:16px;text-align:center}
+h1{font-size:22px;color:var(--ac);margin:4px 0 12px}
+select,button{font:inherit;border:2px solid var(--ac);border-radius:10px;padding:10px;background:var(--bg);color:var(--fg)}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+#throw{width:100%;background:var(--ac);color:var(--on);font-weight:700;font-size:19px;padding:15px}
+button:disabled{opacity:.5}
+.stage{height:150px;margin:8px 0;border-radius:14px;background:radial-gradient(ellipse,#9a4f2e,#5e2a18);overflow:hidden;position:relative}
+.lane{position:absolute;left:0;right:0;top:25px}
+.lane+.lane{top:87px}
+.sh{position:absolute;left:50%;top:36px;width:270px;height:12px;margin-left:-135px;border-radius:50%;background:#000;opacity:.4;filter:blur(7px)}
+.tilt{height:40px;width:280px;margin:0 auto;transform-style:preserve-3d;}
+.stage.big{animation:flash .9s}
+@keyframes flash{30%{box-shadow:inset 0 0 50px #ffd76a}}
+.bar{position:relative;width:100%;height:100%;transform-style:preserve-3d;}
+.f{position:absolute;inset:0;display:flex;justify-content:space-evenly;align-items:center;background:linear-gradient(#8a6410,#f6d878 40%,#c89a2c 65%,#7d5a0c);border-radius:5px;border:1px solid #6d4e08;box-sizing:border-box;backface-visibility:hidden}
+.f i{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 60% 65%,#d9ad45,#3d2a02 70%)}
+#vals button{font-size:20px;font-weight:700;min-width:52px}
+#vals .used{opacity:.3;text-decoration:line-through}
+#msg{min-height:48px;margin:6px 0}
+@media(prefers-reduced-motion:reduce){.stage.big{animation:none}}
+#board{width:100%;display:block;margin:8px 0}.coin{cursor:pointer}.can{stroke:#ffd000;stroke-width:.22}
+</style></head><body><main>
+<h1>தாயக்கட்டை · Dayakattai</h1>
+<div class="row"><select id="mode" aria-label="Players"><option value="2">2 players</option><option value="4">4 players</option><option value="t">Team: 2 vs 2</option></select>
+<select id="coins" aria-label="Coins"><option>4</option><option>6</option></select><button id="mute">Sound on</button></div>
+<div id="who"></div>
+<div class="stage"><div class="lane"><div class="sh"></div><div class="hop"><div class="tilt"><div class="bar"></div></div></div></div><div class="lane"><div class="sh"></div><div class="hop"><div class="tilt"><div class="bar"></div></div></div></div></div>
+<div id="msg" role="status">Press Throw to begin.</div>
+<div class="row" id="vals"></div><svg id="board" viewBox="-.2 -.2 15.4 15.4"></svg>
+<button id="throw">Throw</button>
+<div class="row"><button id="reset">New game</button></div>
+</main><script>
+const $=id=>id[0]=='.'?document.querySelector(id):document.getElementById(id),bars=[...document.querySelectorAll('.bar')],hops=[...document.querySelectorAll('.hop')],shadows=[...document.querySelectorAll('.sh')];
+bars.forEach(b=>{for(let n=0;n<4;n++){const f=document.createElement('div');f.className='f';f.innerHTML='<i></i>'.repeat(n);f.style.transform=`rotateX(${n*90}deg) translateZ(20px)`;b.append(f)}});
+let angle=[0,0],turn=0,players=[],opened=[],vals=[],ac,sound=true,timer;
+const COL=['#1d6fb8','#c4501b','#19734f','#8a4fc4'],PATH=[];
+const line=(x1,y1,x2,y2)=>{const n=Math.max(Math.abs(x2-x1),Math.abs(y2-y1));for(let i=0;i<=n;i++)PATH.push([x1+(x2-x1)/(n||1)*i+.5,y1+(y2-y1)/(n||1)*i+.5])};
+line(7,9,7,14);line(8,14,8,9);line(9,9,9,9);line(9,8,14,8);line(14,7,14,7);line(14,6,9,6);line(9,5,9,5);line(8,5,8,0);line(7,0,7,0);line(6,0,6,5);line(5,5,5,5);line(5,6,0,6);line(0,7,0,7);line(0,8,5,8);line(5,9,5,9);line(6,9,6,14);
+for(let y=14;y>=9;y--)PATH.push([6,y]);
+const END=PATH.length,SAFE=['7,0','0,7','14,7','7,14','7,5','5,7','9,7','7,9','5,5','9,5','5,9','9,9'];
+let coins=[],seat=[],rolling=false,throwing=true,over=false;
+const turnSeat=()=>seat[turn];
+function at(p,i){let [x,y]=PATH[i];for(let k=0;k<(4-p)%4;k++)[x,y]=[y,15-x];return[x,y]}
+const cell=([x,y])=>Math.floor(x)+','+Math.floor(y);
+function canMove(c,v){if(c.pos==END)return false;if(c.pos<0)return v==1;const to=c.pos+v;if(to>END)return false;if(to==END)return true;const q=at(c.p,to);return !(SAFE.includes(cell(q))&&coins.some(o=>mate(o.p)!=mate(c.p)&&o.pos>=0&&o.pos<END&&''+at(o.p,o.pos)==''+q))}
+const mate=p=>$('mode').value=='t'?p%2:p;
+const pick=c=>!throwing&&!over&&c.p==turnSeat()?vals.findIndex(v=>canMove(c,v)):-1;
+function draw(){let h='';for(let x=0;x<15;x++)for(let y=0;y<15;y++){const arm=(x>5&&x<9&&(y<6||y>8))||(y>5&&y<9&&(x<6||x>8)),k=(x==5||x==9)&&(y==5||y==9);if(arm||k)h+=`<rect x="${x}" y="${y}" width="1" height="1" fill="#fff" stroke="#6b4a3a" stroke-width=".06"/>`;if(SAFE.includes(x+','+y))h+=`<path d="M${x} ${y}l1 1m0-1l-1 1" stroke="#6b4a3a" stroke-width=".05"/>`}
+h+='<rect x="6" y="6" width="3" height="3" fill="#fff" stroke="#111" stroke-width=".12"/><path d="M6 6l3 3m0-3l-3 3" stroke="#111" stroke-width=".12"/>';
+const n={};coins.forEach((c,i)=>{let q;if(c.pos<0||c.pos==END){const base=[[7.5,8.5],[8.5,7.5],[7.5,6.5],[6.5,7.5]][c.p];q=c.pos<0?base:[7.5,7.5]}else q=at(c.p,c.pos);const key=''+q,m=n[key]=(n[key]||0)+1,d=m-1;const x=q[0]+(d%3-1)*.28*(d?1:0)+(d==0?0:0),y=q[1]+Math.floor(d/3)*.3;
+h+=`<circle class="coin${pick(c)>=0?' can':''}" data-i="${i}" cx="${x}" cy="${y}" r=".38" fill="${COL[c.p]}" ${pick(c)>=0?'':'stroke="#fff" stroke-width=".08"'}/>`});$('board').innerHTML=h}
+function show(){const p=turnSeat(),home=coins.filter(c=>c.p==p&&c.pos<0).length,done=coins.filter(c=>c.p==p&&c.pos==END).length;$('who').innerHTML=`<b style="color:${COL[p]}">● ${players[turn]}</b> · home ${home} · finished ${done}`;$('vals').innerHTML=vals.map(v=>`<button disabled>${v}</button>`).join('');draw()}
+function reset(){clearTimeout(timer);const m=$('mode').value;seat=m=='2'?[0,2]:[0,1,2,3];players=m=='t'?['Team A – Player 1','Team B – Player 1','Team A – Player 2','Team B – Player 2']:seat.map((_,i)=>'Player '+(i+1));turn=0;over=false;coins=seat.flatMap(p=>Array.from({length:+$('coins').value},()=>({p,pos:-1})));clearTurn('Press Throw to begin.')}
+function clearTurn(t){vals=[];throwing=true;$('msg').textContent=t;$('throw').disabled=false;show()}
+function pass(t){$('throw').disabled=true;timer=setTimeout(()=>{turn=(turn+1)%players.length;clearTurn(players[turn]+': your throw.')},t)}
+function check(){if(!coins.some(c=>pick(c)>=0)){$('msg').textContent='No move left. Next player.';pass(1400)}}
+$('board').onclick=e=>{const c=coins[e.target.dataset.i];if(!c)return;const k=pick(c);if(k<0)return;const v=vals.splice(k,1)[0];let hit=false;
+if(c.pos<0)c.pos=0;else c.pos+=v;
+if(c.pos<END){const q=at(c.p,c.pos);if(!SAFE.includes(cell(q)))coins.forEach(o=>{if(mate(o.p)!=mate(c.p)&&o.pos>=0&&o.pos<END&&''+at(o.p,o.pos)==''+q){o.pos=-1;hit=true}})}
+if(coins.filter(o=>mate(o.p)==mate(c.p)).every(o=>o.pos==END)){over=true;show();$('msg').textContent=players[turn]+' wins!';return}
+if(hit){throwing=true;$('throw').disabled=false;$('msg').textContent='Coin cut! Throw again.';show();return}
+show();$('msg').textContent='Tap a glowing coin.';check()};
+const REC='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qqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//t0xHoDwAABpAAAACAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';let clip;
+async function loadClip(){if(!clip)clip=await ac.decodeAudioData(Uint8Array.from(atob(REC),c=>c.charCodeAt(0)).buffer)}
+function rattle(still){if(!clip)return;const src=ac.createBufferSource(),g=ac.createGain();src.buffer=clip;g.gain.value=1.5;src.connect(g).connect(ac.destination);src.start(ac.currentTime+(still?0:Math.max(0,.47-(ac.outputLatency||0))))}
+$('throw').onclick=async()=>{$('throw').disabled=true;$('msg').textContent='Rolling…';
+if(sound)try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();await ac.resume();await loadClip()}catch(e){}
+$('.stage').classList.remove('big');
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const r=bars.map((b,i)=>{const n=Math.floor(Math.random()*4),from=angle[i],to=Math.ceil(from/360)*360+1440-n*90,side=i?-1:1,tilt=Math.random()*14-7;angle[i]=to;
+b.style.transform=`rotateX(${to}deg)`;hops[i].style.transform=`rotate(${tilt}deg)`;
+if(!still){const o={duration:1000,fill:'backwards'},K=(y,x,z,off,ease)=>({transform:`translate(${x}px,${y}px) rotate(${z}deg)`,offset:off,easing:ease||'ease-out'}),R=360*side;
+hops[i].animate([K(120,-60*side,-30*side,0),K(-70-i*20,20*side,220*side,.26,'ease-in'),K(0,6*side,R+tilt*2,.5),K(-20,4*side,R-tilt,.535,'ease-in'),K(0,3*side,R+tilt*1.8,.57),K(-24,2*side,R-tilt,.645,'ease-in'),K(0,1*side,R+tilt*1.4,.72),K(-10,0,R,.755,'ease-in'),K(0,0,R-tilt*.4,.79),K(-6,0,R+tilt,.815,'ease-in'),K(0,0,R+tilt,.84),K(0,0,R+tilt,1)],o);
+b.animate([{transform:`rotateX(${from}deg)`,offset:0},{transform:`rotateX(${to-110}deg)`,offset:.5},{transform:`rotateX(${to+24}deg)`,offset:.72},{transform:`rotateX(${to-10}deg)`,offset:.84},{transform:`rotateX(${to}deg)`,offset:1}],o);
+shadows[i].animate([{opacity:.2,scale:'.7'},{opacity:.1,scale:'.5',offset:.26},{opacity:.45,scale:'1.05',offset:.5},{opacity:.3,scale:'.85',offset:.645},{opacity:.42,scale:'1',offset:.72},{opacity:.4,scale:'1',offset:1}],o)}
+return n});
+if(sound)rattle(still);
+if(sound&&navigator.vibrate&&!still)setTimeout(()=>navigator.vibrate(40),500);
+timer=setTimeout(()=>{const v=r[0]+r[1]||12,again=[1,5,6,12].includes(v);vals.push(v);throwing=again;$('throw').disabled=!again;show();
+if(again){$('msg').textContent=`${v}! Throw again.`;if(v>4)$('.stage').classList.add('big')}else{$('msg').textContent=`${v}. Tap a glowing coin.`;check()}},1050)};
+$('reset').onclick=reset;$('mode').onchange=reset;$('coins').onchange=reset;
+$('mute').onclick=e=>{sound=!sound;e.target.textContent=sound?'Sound on':'Sound off'};
+reset();
+</script></body></html>
+##### END OF FILE: Dhayam/Dayakattai Throw.html
+
+##### FILE: .gitignore
+## Ignore Visual Studio temporary files, build results, and
+## files generated by popular Visual Studio add-ons.
+##
+## Get latest from `dotnet new gitignore`
+
+# dotenv files
+.env
+
+# User-specific files
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# User-specific files (MonoDevelop/Xamarin Studio)
+*.userprefs
+
+# Mono auto generated files
+mono_crash.*
+
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Visual Studio 2015/2017 cache/options directory
+.vs/
+# Uncomment if you have tasks that create the project's static files in wwwroot
+#wwwroot/
+
+# Visual Studio 2017 auto generated files
+Generated\ Files/
+
+# MSTest test Results
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+
+# NUnit
+*.VisualState.xml
+TestResult.xml
+nunit-*.xml
+
+# Build Results of an ATL Project
+[Dd]ebugPS/
+[Rr]eleasePS/
+dlldata.c
+
+# Benchmark Results
+BenchmarkDotNet.Artifacts/
+
+# .NET
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Tye
+.tye/
+
+# ASP.NET Scaffolding
+ScaffoldingReadMe.txt
+
+# StyleCop
+StyleCopReport.xml
+
+# Files built by Visual Studio
+*_i.c
+*_p.c
+*_h.h
+*.ilk
+*.meta
+*.obj
+*.iobj
+*.pch
+*.pdb
+*.ipdb
+*.pgc
+*.pgd
+*.rsp
+# but not Directory.Build.rsp, as it configures directory-level build defaults
+!Directory.Build.rsp
+*.sbr
+*.tlb
+*.tli
+*.tlh
+*.tmp
+*.tmp_proj
+*_wpftmp.csproj
+*.log
+*.tlog
+*.vspscc
+*.vssscc
+.builds
+*.pidb
+*.svclog
+*.scc
+
+# Chutzpah Test files
+_Chutzpah*
+
+# Visual C++ cache files
+ipch/
+*.aps
+*.ncb
+*.opendb
+*.opensdf
+*.sdf
+*.cachefile
+*.VC.db
+*.VC.VC.opendb
+
+# Visual Studio profiler
+*.psess
+*.vsp
+*.vspx
+*.sap
+
+# Visual Studio Trace Files
+*.e2e
+# but not directories ending in .e2e
+!*.e2e/
+
+# TFS 2012 Local Workspace
+$tf/
+
+# Guidance Automation Toolkit
+*.gpState
+
+# ReSharper is a .NET coding add-in
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+
+# TeamCity is a build add-in
+_TeamCity*
+
+# DotCover is a Code Coverage Tool
+*.dotCover
+
+# AxoCover is a Code Coverage Tool
+.axoCover/*
+!.axoCover/settings.json
+
+# Coverlet is a free, cross platform Code Coverage Tool
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# Visual Studio code coverage results
+*.coverage
+*.coveragexml
+
+# NCrunch
+_NCrunch_*
+.*crunch*.local.xml
+nCrunchTemp_*
+
+# MightyMoose
+*.mm.*
+AutoTest.Net/
+
+# Web workbench (sass)
+.sass-cache/
+
+# Installshield output folder
+[Ee]xpress/
+
+# DocProject is a documentation generator add-in
+DocProject/buildhelp/
+DocProject/Help/*.HxT
+DocProject/Help/*.HxC
+DocProject/Help/*.hhc
+DocProject/Help/*.hhk
+DocProject/Help/*.hhp
+DocProject/Help/Html2
+DocProject/Help/html
+
+# Click-Once directory
+publish/
+
+# Publish Web Output
+*.[Pp]ublish.xml
+*.azurePubxml
+# Note: Comment the next line if you want to checkin your web deploy settings,
+# but database connection strings (with potential passwords) will be unencrypted
+*.pubxml
+*.publishproj
+
+# Microsoft Azure Web App publish settings. Comment the next line if you want to
+# checkin your Azure Web App publish settings, but sensitive information contained
+# in these scripts will be unencrypted
+PublishScripts/
+
+# NuGet Packages
+*.nupkg
+# NuGet Symbol Packages
+*.snupkg
+# The packages folder can be ignored because of Package Restore
+**/[Pp]ackages/*
+# except build/, which is used as an MSBuild target.
+!**/[Pp]ackages/build/
+# Uncomment if necessary however generally it will be regenerated when needed
+#!**/[Pp]ackages/repositories.config
+# NuGet v3's project.json files produces more ignorable files
+*.nuget.props
+*.nuget.targets
+
+# Microsoft Azure Build Output
+csx/
+*.build.csdef
+
+# Microsoft Azure Emulator
+ecf/
+rcf/
+
+# Windows Store app package directories and files
+AppPackages/
+BundleArtifacts/
+Package.StoreAssociation.xml
+_pkginfo.txt
+*.appx
+*.appxbundle
+*.appxupload
+
+# Visual Studio cache files
+# files ending in .cache can be ignored
+*.[Cc]ache
+# but keep track of directories ending in .cache
+!?*.[Cc]ache/
+
+# Others
+ClientBin/
+~$*
+*~
+*.dbmdl
+*.dbproj.schemaview
+*.jfm
+*.pfx
+*.publishsettings
+orleans.codegen.cs
+
+# Including strong name files can present a security risk
+# (https://github.com/github/gitignore/pull/2483#issue-259490424)
+#*.snk
+
+# Since there are multiple workflows, uncomment next line to ignore bower_components
+# (https://github.com/github/gitignore/pull/1529#issuecomment-104372622)
+#bower_components/
+
+# RIA/Silverlight projects
+Generated_Code/
+
+# Backup & report files from converting an old project file
+# to a newer Visual Studio version. Backup files are not needed,
+# because we have git ;-)
+_UpgradeReport_Files/
+Backup*/
+UpgradeLog*.XML
+UpgradeLog*.htm
+ServiceFabricBackup/
+*.rptproj.bak
+
+# SQL Server files
+*.mdf
+*.ldf
+*.ndf
+
+# Business Intelligence projects
+*.rdl.data
+*.bim.layout
+*.bim_*.settings
+*.rptproj.rsuser
+*- [Bb]ackup.rdl
+*- [Bb]ackup ([0-9]).rdl
+*- [Bb]ackup ([0-9][0-9]).rdl
+
+# Microsoft Fakes
+FakesAssemblies/
+
+# GhostDoc plugin setting file
+*.GhostDoc.xml
+
+# Node.js Tools for Visual Studio
+.ntvs_analysis.dat
+node_modules/
+
+# Visual Studio 6 build log
+*.plg
+
+# Visual Studio 6 workspace options file
+*.opt
+
+# Visual Studio 6 auto-generated workspace file (contains which files were open etc.)
+*.vbw
+
+# Visual Studio 6 auto-generated project file (contains which files were open etc.)
+*.vbp
+
+# Visual Studio 6 workspace and project file (working project files containing files to include in project)
+*.dsw
+*.dsp
+
+# Visual Studio 6 technical files
+*.ncb
+*.aps
+
+# Visual Studio LightSwitch build output
+**/*.HTMLClient/GeneratedArtifacts
+**/*.DesktopClient/GeneratedArtifacts
+**/*.DesktopClient/ModelManifest.xml
+**/*.Server/GeneratedArtifacts
+**/*.Server/ModelManifest.xml
+_Pvt_Extensions
+
+# Paket dependency manager
+.paket/paket.exe
+paket-files/
+
+# FAKE - F# Make
+.fake/
+
+# CodeRush personal settings
+.cr/personal
+
+# Python Tools for Visual Studio (PTVS)
+__pycache__/
+*.pyc
+
+# Cake - Uncomment if you are using it
+# tools/**
+# !tools/packages.config
+
+# Tabs Studio
+*.tss
+
+# Telerik's JustMock configuration file
+*.jmconfig
+
+# BizTalk build output
+*.btp.cs
+*.btm.cs
+*.odx.cs
+*.xsd.cs
+
+# OpenCover UI analysis results
+OpenCover/
+
+# Azure Stream Analytics local run output
+ASALocalRun/
+
+# MSBuild Binary and Structured Log
+*.binlog
+
+# NVidia Nsight GPU debugger configuration file
+*.nvuser
+
+# MFractors (Xamarin productivity tool) working folder
+.mfractor/
+
+# Local History for Visual Studio
+.localhistory/
+
+# Visual Studio History (VSHistory) files
+.vshistory/
+
+# BeatPulse healthcheck temp database
+healthchecksdb
+
+# Backup folder for Package Reference Convert tool in Visual Studio 2017
+MigrationBackup/
+
+# Ionide (cross platform F# VS Code tools) working folder
+.ionide/
+
+# Fody - auto-generated XML schema
+FodyWeavers.xsd
+
+# VS Code files for those working on multiple tools
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# Official VS Code C# Dev Kit Extension exclusion
+*.lscache
+
+# Local History for Visual Studio Code
+.history/
+
+# Windows Installer files from build outputs
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+
+# JetBrains Rider
+*.sln.iml
+.idea/
+
+##
+## Visual studio for Mac
+##
+
+
+# globs
+Makefile.in
+*.userprefs
+*.usertasks
+config.make
+config.status
+aclocal.m4
+install-sh
+autom4te.cache/
+*.tar.gz
+tarballs/
+test-results/
+
+# content below from: https://github.com/github/gitignore/blob/main/Global/macOS.gitignore
+# General
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Icon must end with two \r
+Icon
+
+
+# Thumbnails
+._*
+
+# Files that might appear in the root of a volume
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Directories potentially created on remote AFP share
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+# content below from: https://github.com/github/gitignore/blob/main/Global/Windows.gitignore
+# Windows thumbnail cache files
+Thumbs.db
+ehthumbs.db
+ehthumbs_vista.db
+
+# Dump file
+*.stackdump
+
+# Folder config file
+[Dd]esktop.ini
+
+# Recycle Bin used on file shares
+$RECYCLE.BIN/
+
+# Windows Installer files
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+
+# Windows shortcuts
+*.lnk
+
+# Vim temporary swap files
+*.swp
+##### END OF FILE: .gitignore
